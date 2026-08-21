@@ -1,0 +1,11 @@
+# Placeholder — municipal byelaws. Override NBC where stricter.
+version: 1
+namespace: standards.local
+jurisdiction: null
+rules:
+  - id: local.setback.front
+    title: Minimum front setback
+    source: null
+    type: hard
+    applies_to: { plot_size_sqm: { min: null, max: null } }
+    params: { setback_m: null }

@@ -1,0 +1,306 @@
+﻿version: 1
+schema: standards.room_minimums/v1
+jurisdiction: national
+authority: "National Building Code of India"
+national_fallback: true
+
+rooms:
+  - room_type: entrance_foyer
+    min_area_sqm: 3.0
+    min_width_m: 1.5
+    min_height_m: 2.4
+    min_area_sqm_if_only_room: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "Market baseline heuristic (non-statutory)"
+    last_verified: "2026-08-21"
+    notes: "Planning baseline; replace with city/NBC citation."
+
+  - room_type: living_room
+    min_area_sqm: 14.0
+    min_width_m: 3.0
+    min_height_m: 2.75
+    min_area_sqm_if_only_room: 18.0
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "Market baseline heuristic (non-statutory)"
+    last_verified: "2026-08-21"
+    notes: "Planning baseline; replace with city/NBC citation."
+
+  - room_type: dining_room
+    min_area_sqm: 9.0
+    min_width_m: 2.7
+    min_height_m: 2.75
+    min_area_sqm_if_only_room: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "Market baseline heuristic (non-statutory)"
+    last_verified: "2026-08-21"
+    notes: "Planning baseline; replace with city/NBC citation."
+
+  - room_type: kitchen
+    min_area_sqm: 7.5
+    min_width_m: 2.4
+    min_height_m: 2.75
+    min_area_sqm_if_only_room: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "Market baseline heuristic (non-statutory)"
+    last_verified: "2026-08-21"
+    notes: "Planning baseline; replace with city/NBC citation."
+
+  - room_type: master_bedroom
+    min_area_sqm: 12.0
+    min_width_m: 3.0
+    min_height_m: 2.75
+    min_area_sqm_if_only_room: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "Market baseline heuristic (non-statutory)"
+    last_verified: "2026-08-21"
+    notes: "Planning baseline; replace with city/NBC citation."
+
+  - room_type: bedroom
+    min_area_sqm: 10.0
+    min_width_m: 2.7
+    min_height_m: 2.75
+    min_area_sqm_if_only_room: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "Market baseline heuristic (non-statutory)"
+    last_verified: "2026-08-21"
+    notes: "Planning baseline; replace with city/NBC citation."
+
+  - room_type: children_bedroom
+    min_area_sqm: 9.0
+    min_width_m: 2.4
+    min_height_m: 2.75
+    min_area_sqm_if_only_room: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "Market baseline heuristic (non-statutory)"
+    last_verified: "2026-08-21"
+    notes: "Planning baseline; replace with city/NBC citation."
+
+  - room_type: guest_bedroom
+    min_area_sqm: 9.5
+    min_width_m: 2.7
+    min_height_m: 2.75
+    min_area_sqm_if_only_room: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "Market baseline heuristic (non-statutory)"
+    last_verified: "2026-08-21"
+    notes: "Planning baseline; replace with city/NBC citation."
+
+  - room_type: pooja_room
+    min_area_sqm: null
+    min_width_m: null
+    min_height_m: null
+    min_area_sqm_if_only_room: null
+    applicability: not_applicable
+    not_applicable_reason: "No enforceable national minimum is prescribed for this space type."
+    verification: "unverified_against_primary_source"
+    source: "Domain interpretation baseline (non-statutory)"
+    last_verified: "2026-08-21"
+    notes: "Functional size depends on client preference and layout intent."
+
+  - room_type: study
+    min_area_sqm: 7.0
+    min_width_m: 2.4
+    min_height_m: 2.75
+    min_area_sqm_if_only_room: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "Market baseline heuristic (non-statutory)"
+    last_verified: "2026-08-21"
+    notes: "Planning baseline; replace with city/NBC citation."
+
+  - room_type: home_office
+    min_area_sqm: 8.0
+    min_width_m: 2.4
+    min_height_m: 2.75
+    min_area_sqm_if_only_room: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "Market baseline heuristic (non-statutory)"
+    last_verified: "2026-08-21"
+    notes: "Planning baseline; replace with city/NBC citation."
+
+  - room_type: bathroom
+    min_area_sqm: 3.0
+    min_width_m: 1.5
+    min_height_m: 2.4
+    min_area_sqm_if_only_room: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "Market baseline heuristic (non-statutory)"
+    last_verified: "2026-08-21"
+    notes: "Planning baseline; replace with city/NBC citation."
+
+  - room_type: toilet
+    min_area_sqm: 1.8
+    min_width_m: 1.0
+    min_height_m: 2.4
+    min_area_sqm_if_only_room: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "Market baseline heuristic (non-statutory)"
+    last_verified: "2026-08-21"
+    notes: "Planning baseline; replace with city/NBC citation."
+
+  - room_type: store_room
+    min_area_sqm: 2.5
+    min_width_m: 1.2
+    min_height_m: 2.4
+    min_area_sqm_if_only_room: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "Market baseline heuristic (non-statutory)"
+    last_verified: "2026-08-21"
+    notes: "Planning baseline; replace with city/NBC citation."
+
+  - room_type: utility
+    min_area_sqm: 2.5
+    min_width_m: 1.2
+    min_height_m: 2.4
+    min_area_sqm_if_only_room: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "Market baseline heuristic (non-statutory)"
+    last_verified: "2026-08-21"
+    notes: "Planning baseline; replace with city/NBC citation."
+
+  - room_type: staircase
+    min_area_sqm: 3.5
+    min_width_m: 1.0
+    min_height_m: 2.4
+    min_area_sqm_if_only_room: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "Market baseline heuristic (non-statutory)"
+    last_verified: "2026-08-21"
+    notes: "Planning baseline; replace with city/NBC citation."
+
+  - room_type: corridor
+    min_area_sqm: 2.0
+    min_width_m: 1.0
+    min_height_m: 2.4
+    min_area_sqm_if_only_room: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "Market baseline heuristic (non-statutory)"
+    last_verified: "2026-08-21"
+    notes: "Planning baseline; replace with city/NBC citation."
+
+  - room_type: balcony
+    min_area_sqm: 3.0
+    min_width_m: 1.2
+    min_height_m: 2.4
+    min_area_sqm_if_only_room: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "Market baseline heuristic (non-statutory)"
+    last_verified: "2026-08-21"
+    notes: "Planning baseline; replace with city/NBC citation."
+
+  - room_type: veranda
+    min_area_sqm: 4.0
+    min_width_m: 1.5
+    min_height_m: 2.4
+    min_area_sqm_if_only_room: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "Market baseline heuristic (non-statutory)"
+    last_verified: "2026-08-21"
+    notes: "Planning baseline; replace with city/NBC citation."
+
+  - room_type: courtyard
+    min_area_sqm: 6.0
+    min_width_m: 2.0
+    min_height_m: 2.4
+    min_area_sqm_if_only_room: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "Market baseline heuristic (non-statutory)"
+    last_verified: "2026-08-21"
+    notes: "Planning baseline; replace with city/NBC citation."
+
+  - room_type: garage
+    min_area_sqm: 12.0
+    min_width_m: 2.7
+    min_height_m: 2.4
+    min_area_sqm_if_only_room: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "Market baseline heuristic (non-statutory)"
+    last_verified: "2026-08-21"
+    notes: "Planning baseline; replace with city/NBC citation."
+
+  - room_type: servant_room
+    min_area_sqm: 7.5
+    min_width_m: 2.4
+    min_height_m: 2.6
+    min_area_sqm_if_only_room: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "Market baseline heuristic (non-statutory)"
+    last_verified: "2026-08-21"
+    notes: "Planning baseline; replace with city/NBC citation."
+
+  - room_type: overhead_water_tank
+    min_area_sqm: null
+    min_width_m: null
+    min_height_m: null
+    min_area_sqm_if_only_room: null
+    applicability: not_applicable
+    not_applicable_reason: "No fixed room minimum standard; governed by plumbing design and capacity demand."
+    verification: "unverified_against_primary_source"
+    source: "Domain interpretation baseline (non-statutory)"
+    last_verified: "2026-08-21"
+    notes: "Modelled as engineering capacity element, not habitable room."
+
+  - room_type: underground_water_tank
+    min_area_sqm: null
+    min_width_m: null
+    min_height_m: null
+    min_area_sqm_if_only_room: null
+    applicability: not_applicable
+    not_applicable_reason: "No fixed room minimum standard; governed by plumbing design and capacity demand."
+    verification: "unverified_against_primary_source"
+    source: "Domain interpretation baseline (non-statutory)"
+    last_verified: "2026-08-21"
+    notes: "Modelled as engineering capacity element, not habitable room."
+
+  - room_type: septic_tank
+    min_area_sqm: null
+    min_width_m: null
+    min_height_m: null
+    min_area_sqm_if_only_room: null
+    applicability: not_applicable
+    not_applicable_reason: "No fixed room minimum standard; dimensions depend on sanitation load and service design code."
+    verification: "unverified_against_primary_source"
+    source: "Domain interpretation baseline (non-statutory)"
+    last_verified: "2026-08-21"
+    notes: "Modelled as engineering capacity element, not habitable room."

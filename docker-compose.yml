@@ -1,0 +1,38 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: floorplan
+      POSTGRES_PASSWORD: floorplan
+      POSTGRES_DB: floorplan
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U floorplan -d floorplan"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://floorplan:floorplan@db:5432/floorplan
+      KNOWLEDGE_BASE_PATH: /knowledge-base
+      ENVIRONMENT: development
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend/app:/app/app
+      - ./backend/tests:/app/tests
+      - ./knowledge-base:/knowledge-base:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:

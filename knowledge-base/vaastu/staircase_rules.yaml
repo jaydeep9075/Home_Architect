@@ -1,0 +1,20 @@
+﻿version: 1
+schema: vaastu.staircase/v1
+
+rule:
+  ideal_zones: [south, west, southwest]
+  acceptable_zones: [northwest, southeast]
+  forbidden_zones: [northeast, center]
+  rotation:
+    ideal: clockwise
+    forbidden: anticlockwise
+    notes: "Clockwise ascent is preferred in this heuristic baseline."
+  must_not_cross_brahmasthan: true
+  weight: 8
+  violation_severity: { forbidden: 24, acceptable_not_ideal: 5 }
+  remedies:
+    - condition: "Staircase is in forbidden zone or crosses brahmasthan"
+      suggestion: "Shift staircase mass toward south or west and keep central core open."
+  notes: "Heuristic Vaastu baseline for planning use."
+  source: "Market Vaastu heuristic baseline (non-statutory)"
+  last_verified: "2026-08-21"

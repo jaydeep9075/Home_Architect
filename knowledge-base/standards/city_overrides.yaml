@@ -1,0 +1,72 @@
+# City-specific Development Control Regulations — overrides on the national baseline
+# schema: standards.city_overrides/v1
+#
+# This file is a STUB. `cities` is empty, which is a valid, fully-loadable state:
+# with no city entry present every lookup falls through to the national NBC
+# baseline and is tagged provenance tier `national_fallback`, so the report can
+# tell the customer "this is a national fallback, we have no local data for your
+# municipality" rather than implying a verified local standard.
+#
+# WHAT A CITY ENTRY MEANS
+# -----------------------
+# A city's DCR legally overrides the NBC where the two conflict. So anything
+# present here wins over the seed files — see the resolution order in
+# backend/app/kb/standards_loader.py:
+#     1. city override for the requested city
+#     2. national NBC baseline
+#     3. StandardNotFoundError — never a None, never a guess
+# A city entry is a partial overlay: list only what the DCR actually changes.
+# Anything the city entry omits still resolves from the national baseline, and
+# is still tagged `national_fallback`, so a half-transcribed DCR is honest about
+# which half it covers instead of blanking the rest.
+#
+# City keys are normalised by the loader (lowercased, trimmed, inner whitespace
+# and hyphens folded to underscores), so `Navi Mumbai`, `navi-mumbai` and
+# `navi_mumbai` are the same city. Two keys that normalise identically are a
+# load-time error.
+#
+# Entries here obey exactly the same three-state rule as the seed files —
+# placeholder / authored / not_applicable — and carry their own `verification`.
+# A city entry marked `unverified_against_primary_source` resolves with tier
+# `unverified`, not `city_override`, so an untranscribed DCR is never presented
+# to the customer as a verified local standard.
+version: 1
+schema: standards.city_overrides/v1
+
+cities: {}
+
+# ---------------------------------------------------------------------------
+# SHAPE OF A CITY ENTRY (uncomment and fill when a DCR is transcribed)
+# ---------------------------------------------------------------------------
+# cities:
+#   pune:
+#     display_name: "Pune"
+#     authority: "Pune Municipal Corporation, DCPR 2017"
+#     supersedes_national: true
+#     room_minimums:
+#       - room_type: kitchen
+#         min_area_sqm: 5.5
+#         min_width_m: 1.8
+#         min_height_m: 2.75
+#         min_area_sqm_if_only_room: null
+#         applicability: applicable
+#         not_applicable_reason: null
+#         verification: "verified_against_primary_source"
+#         source: "PMC DCPR 2017, Regulation 9.4 Table 9-B"
+#         last_verified: "2026-01-15"
+#         notes: null
+#     ventilation: []
+#     circulation: []
+#     setback:
+#       authoring_status: authored
+#       bands:
+#         - id: pune.setback.band.upto_100
+#           plot_area_sqm: { min: 0, max: 100 }
+#           front_m: 1.5
+#           rear_m: 1.5
+#           side_left_m: 0.0
+#           side_right_m: 0.0
+#           verification: "verified_against_primary_source"
+#           source: "PMC DCPR 2017, Regulation 6.2 Table 6-A"
+#           last_verified: "2026-01-15"
+#           notes: "Side setbacks may be zero for row housing under Reg. 6.2.3."

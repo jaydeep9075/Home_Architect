@@ -1,0 +1,24 @@
+﻿version: 1
+schema: vaastu.brahmasthan/v1
+
+rule:
+  extent:
+    grid: 9
+    center_fraction: 0.111
+  forbidden_occupants: [kitchen, toilet, bathroom, staircase_flight, septic_tank, underground_water_tank, overhead_water_tank]
+  discouraged_occupants: [store_room, utility, servant_room, beam, wall, shaft]
+  permitted_occupants: [courtyard, corridor, living_room, pooja_room]
+  interruption:
+    max_obstructed_area_fraction: 0.2
+    max_obstructed_span_fraction: 0.35
+    columns_permitted: false
+    violation_threshold_fraction: 0.25
+    notes: "Keep center as light and open as practical."
+  weight: 10
+  violation_severity: { forbidden: 25, acceptable_not_ideal: 6 }
+  remedies:
+    - condition: "Brahmasthan carries heavy service or structural mass"
+      suggestion: "Relocate heavy cores away from center and use center as open circulation/light zone."
+  notes: "Heuristic Vaastu baseline for planning use."
+  source: "Market Vaastu heuristic baseline (non-statutory)"
+  last_verified: "2026-08-21"

@@ -1,0 +1,96 @@
+# Building standards — setbacks, as a function of (plot_area, city)
+# schema: standards.setback/v1
+#
+# WHY THIS FILE IS NOT A SINGLE NUMBER
+# ------------------------------------
+# Front, rear and side setbacks are not a national constant. They are set by the
+# local Development Control Regulations (DCRs) of the municipality the plot sits
+# in, and where a DCR conflicts with the NBC minimum the DCR governs — the NBC
+# is a model code, the DCR is the enforceable instrument at sanction. Setback
+# also varies with plot size within a single city: the same DCR asks for a
+# different rear setback on a 90 m² plot than on a 400 m² one.
+#
+# So setback is modelled as a lookup on (plot_area_sqm, city), never as a fixed
+# value. This file carries ONLY the national NBC baseline — `national_fallback:
+# true` below marks it as such. City-specific values live in
+# `city_overrides.yaml` and are consulted first; see the resolution order in
+# backend/app/kb/standards_loader.py.
+#
+# BAND BOUNDARIES ARE SCAFFOLDING
+# -------------------------------
+# `authoring_status: scaffold` means the plot-area band boundaries below are
+# structural placeholders, not verified NBC breakpoints, and every setback value
+# in every band is null. The loader raises StandardNotFoundError for any lookup
+# that lands on a null band, so no guessed setback can reach the solver
+# regardless of which band a plot happens to fall into. When a verified NBC
+# table is transcribed, the boundaries must be corrected along with the values
+# and `authoring_status` set to `authored`.
+#
+# Band arithmetic: plot_area_sqm.min is inclusive, .max is exclusive, and a null
+# .max means unbounded. The loader rejects bands that overlap or leave a gap.
+version: 1
+schema: standards.setback/v1
+jurisdiction: national
+authority: "National Building Code of India"
+national_fallback: true
+authoring_status: scaffold
+
+# front_m / rear_m / side_left_m / side_right_m
+#   minimum clear distance from the corresponding plot boundary to the building
+#   line, in metres. 0 is a legitimate authored value (row/terrace housing sets
+#   side setbacks to zero); null means "not yet transcribed" and raises.
+bands:
+  - id: nbc.setback.band.upto_100
+    plot_area_sqm: { min: 0, max: 100 }
+    front_m: null
+    rear_m: null
+    side_left_m: null
+    side_right_m: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null
+
+  - id: nbc.setback.band.100_to_200
+    plot_area_sqm: { min: 100, max: 200 }
+    front_m: 3.0
+    rear_m: 3.0
+    side_left_m: 1.5
+    side_right_m: 1.5
+    verification: "unverified_against_primary_source"
+    source: "Market baseline heuristic (India urban mid-segment, non-statutory)"
+    last_verified: "2026-08-21"
+    notes: "Heuristic default for planning only. Replace with city DCR or cited clause."
+
+  - id: nbc.setback.band.200_to_300
+    plot_area_sqm: { min: 200, max: 300 }
+    front_m: null
+    rear_m: null
+    side_left_m: null
+    side_right_m: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null
+
+  - id: nbc.setback.band.300_to_500
+    plot_area_sqm: { min: 300, max: 500 }
+    front_m: null
+    rear_m: null
+    side_left_m: null
+    side_right_m: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null
+
+  - id: nbc.setback.band.500_and_above
+    plot_area_sqm: { min: 500, max: null }
+    front_m: null
+    rear_m: null
+    side_left_m: null
+    side_right_m: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null

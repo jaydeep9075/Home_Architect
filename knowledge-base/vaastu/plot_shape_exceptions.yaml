@@ -1,0 +1,115 @@
+﻿version: 1
+schema: vaastu.plot_shape_exceptions/v1
+
+shapes:
+  - shape: rectangular
+    description: "Baseline rectangular plot."
+    zone_adjustments: []
+    additional_forbidden_zones: []
+    weight_multiplier: 1.0
+    remedies: []
+    notes: "Base case."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - shape: l_shaped
+    description: "Plot with one re-entrant corner."
+    zone_adjustments:
+      - applies_to: "*"
+        adjustment: "Treat missing corner zone as non-usable and weight nearest adjacent zone."
+        reason: "Energy grid is geometrically incomplete in re-entrant plots."
+    additional_forbidden_zones: [center]
+    weight_multiplier: 1.1
+    remedies:
+      - condition: "Primary room falls into cut wing imbalance"
+        suggestion: "Compensate using open court or landscape in missing wing."
+    notes: "Heuristic penalty uplift for asymmetry."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - shape: irregular
+    description: "Any non-rectangular plot without a specific exception model."
+    zone_adjustments:
+      - applies_to: "*"
+        adjustment: "Use best-fit bounding rectangle for zone projection and penalize ambiguity."
+        reason: "Irregular edges distort direct zone mapping."
+    additional_forbidden_zones: [center]
+    weight_multiplier: 1.15
+    remedies:
+      - condition: "Zone ambiguity is high"
+        suggestion: "Regularize footprint with setbacks, courtyards, or non-structural edges."
+    notes: "Conservative baseline for uncertain shapes."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - shape: corner
+    description: "Plot fronting two roads."
+    zone_adjustments:
+      - applies_to: entrance_foyer
+        adjustment: "Select primary entry from more auspicious facing, score secondary facing at reduced weight."
+        reason: "Dual frontage introduces two entrance options."
+    additional_forbidden_zones: []
+    weight_multiplier: 1.05
+    corner_plot:
+      priority_facing_rule: "Prefer the facing whose ideal entrance zones have wider usable frontage."
+      secondary_facing_scored: true
+      secondary_facing_weight_multiplier: 0.5
+      notes: "Secondary side still influences score but at half weight."
+    remedies:
+      - condition: "Entry chosen on weaker frontage"
+        suggestion: "Switch to stronger frontage or create directional threshold correction."
+    notes: "Corner plots can leverage dual access but require facing arbitration."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - shape: cut_or_extended_corner
+    description: "Plot with corner cuts or extensions."
+    zone_adjustments:
+      - applies_to: "zone"
+        adjustment: "Apply corner-specific score impact from modifiers before room-level penalties."
+        reason: "Corner geometry changes directional strength."
+    additional_forbidden_zones: []
+    weight_multiplier: 1.12
+    corner_modifiers:
+      - corner: northeast
+        extension:
+          favorable: true
+          score_impact: 8
+          notes: "Northeast extension treated as beneficial in heuristic baseline."
+        cut:
+          favorable: false
+          score_impact: -10
+          notes: "Northeast cut treated as unfavorable in heuristic baseline."
+      - corner: northwest
+        extension:
+          favorable: true
+          score_impact: 4
+          notes: "Northwest extension mildly favorable."
+        cut:
+          favorable: false
+          score_impact: -4
+          notes: "Northwest cut mildly unfavorable."
+      - corner: southeast
+        extension:
+          favorable: false
+          score_impact: -6
+          notes: "Southeast extension can over-amplify fire zone."
+        cut:
+          favorable: true
+          score_impact: 3
+          notes: "Southeast cut can moderate excess fire corner."
+      - corner: southwest
+        extension:
+          favorable: false
+          score_impact: -9
+          notes: "Southwest extension can overweight heavy zone."
+        cut:
+          favorable: false
+          score_impact: -7
+          notes: "Southwest cut reduces stability in this baseline."
+    remedies:
+      - condition: "Unfavorable cut/extension present"
+        suggestion: "Use compound wall or landscape correction to visually regularize corner."
+    notes: "Heuristic corner impact matrix for rapid evaluation."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"

@@ -1,0 +1,115 @@
+﻿version: 1
+schema: vaastu.entrance_rules/v1
+
+entrances:
+  - facing_direction: north
+    ideal_zones: [north, northeast, northwest]
+    acceptable_zones: [east, west]
+    forbidden_zones: [south, southeast, southwest, center]
+    weight: 9
+    violation_severity: { forbidden: 25, acceptable_not_ideal: 5 }
+    remedies:
+      - condition: "Main entrance is in forbidden belt for north-facing plot"
+        suggestion: "Shift entrance toward north-northeast or north-northwest segment."
+    corner_plot: null
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - facing_direction: northeast
+    ideal_zones: [northeast, north, east]
+    acceptable_zones: [northwest, southeast]
+    forbidden_zones: [southwest, south, west, center]
+    weight: 9
+    violation_severity: { forbidden: 25, acceptable_not_ideal: 5 }
+    remedies:
+      - condition: "Main entrance is in forbidden belt for northeast-facing plot"
+        suggestion: "Anchor door in northeast dominant frontage segments."
+    corner_plot: null
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - facing_direction: east
+    ideal_zones: [east, northeast, southeast]
+    acceptable_zones: [north, south]
+    forbidden_zones: [west, northwest, southwest, center]
+    weight: 9
+    violation_severity: { forbidden: 25, acceptable_not_ideal: 5 }
+    remedies:
+      - condition: "Main entrance is in forbidden belt for east-facing plot"
+        suggestion: "Use east-northeast or east-southeast zone for entry."
+    corner_plot: null
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - facing_direction: southeast
+    ideal_zones: [east, southeast]
+    acceptable_zones: [south, northeast]
+    forbidden_zones: [southwest, west, northwest, center]
+    weight: 8
+    violation_severity: { forbidden: 23, acceptable_not_ideal: 5 }
+    remedies:
+      - condition: "Main entrance is in forbidden belt for southeast-facing plot"
+        suggestion: "Prefer east-biased segment over deep southeast extreme."
+    corner_plot: null
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - facing_direction: south
+    ideal_zones: [south, southeast, southwest]
+    acceptable_zones: [east, west]
+    forbidden_zones: [north, northeast, northwest, center]
+    weight: 8
+    violation_severity: { forbidden: 23, acceptable_not_ideal: 6 }
+    remedies:
+      - condition: "Main entrance is in forbidden belt for south-facing plot"
+        suggestion: "Use south-southeast band and protect threshold with buffer foyer."
+    corner_plot: null
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - facing_direction: southwest
+    ideal_zones: [south, west]
+    acceptable_zones: [southeast, northwest]
+    forbidden_zones: [northeast, north, east, center]
+    weight: 8
+    violation_severity: { forbidden: 24, acceptable_not_ideal: 6 }
+    remedies:
+      - condition: "Main entrance is in forbidden belt for southwest-facing plot"
+        suggestion: "Prioritize west-southwest moderation and avoid northeast inversion."
+    corner_plot: null
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - facing_direction: west
+    ideal_zones: [west, northwest, southwest]
+    acceptable_zones: [north, south]
+    forbidden_zones: [east, northeast, southeast, center]
+    weight: 8
+    violation_severity: { forbidden: 23, acceptable_not_ideal: 5 }
+    remedies:
+      - condition: "Main entrance is in forbidden belt for west-facing plot"
+        suggestion: "Prefer west-northwest entry with clear approach and threshold light."
+    corner_plot: null
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - facing_direction: northwest
+    ideal_zones: [northwest, west, north]
+    acceptable_zones: [southwest, northeast]
+    forbidden_zones: [southeast, south, east, center]
+    weight: 8
+    violation_severity: { forbidden: 23, acceptable_not_ideal: 5 }
+    remedies:
+      - condition: "Main entrance is in forbidden belt for northwest-facing plot"
+        suggestion: "Choose northwest-to-north segment over deep west-south side."
+    corner_plot: null
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"

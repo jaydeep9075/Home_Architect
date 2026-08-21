@@ -1,0 +1,328 @@
+﻿version: 1
+schema: vaastu.room_zones/v1
+
+rooms:
+  - room_type: entrance_foyer
+    ideal_zones: [north, northeast, east]
+    acceptable_zones: [northwest]
+    forbidden_zones: [southwest, center]
+    weight: 8
+    violation_severity: { forbidden: 22, acceptable_not_ideal: 6 }
+    remedies:
+      - condition: "Entrance foyer is in a forbidden zone"
+        suggestion: "Shift the entry bay toward north, northeast, or east edge where feasible."
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - room_type: living_room
+    ideal_zones: [north, east, northeast]
+    acceptable_zones: [northwest, southeast]
+    forbidden_zones: [southwest, center]
+    weight: 7
+    violation_severity: { forbidden: 20, acceptable_not_ideal: 5 }
+    remedies:
+      - condition: "Living room is in a forbidden zone"
+        suggestion: "Prefer placing family seating in north or east sectors."
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - room_type: dining_room
+    ideal_zones: [west, northwest]
+    acceptable_zones: [east, north]
+    forbidden_zones: [southwest, center]
+    weight: 5
+    violation_severity: { forbidden: 14, acceptable_not_ideal: 4 }
+    remedies:
+      - condition: "Dining room is in a forbidden zone"
+        suggestion: "Move dining closer to west or northwest; maintain adjacency to kitchen."
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - room_type: kitchen
+    ideal_zones: [southeast]
+    acceptable_zones: [east, south, northwest]
+    forbidden_zones: [northeast, southwest, center]
+    weight: 9
+    violation_severity: { forbidden: 25, acceptable_not_ideal: 5 }
+    remedies:
+      - condition: "Kitchen is in a forbidden zone"
+        suggestion: "Relocate cooking core to southeast; if impossible place hob in southeast corner of kitchen."
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - room_type: master_bedroom
+    ideal_zones: [southwest]
+    acceptable_zones: [south, west]
+    forbidden_zones: [northeast, center]
+    weight: 8
+    violation_severity: { forbidden: 23, acceptable_not_ideal: 4 }
+    remedies:
+      - condition: "Master bedroom is in a forbidden zone"
+        suggestion: "Place primary bedroom in southwest for stability."
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - room_type: bedroom
+    ideal_zones: [southwest, west]
+    acceptable_zones: [south, northwest]
+    forbidden_zones: [northeast, center]
+    weight: 7
+    violation_severity: { forbidden: 20, acceptable_not_ideal: 4 }
+    remedies:
+      - condition: "Bedroom is in a forbidden zone"
+        suggestion: "Prioritize west or southwest portions for sleeping rooms."
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - room_type: children_bedroom
+    ideal_zones: [west, northwest]
+    acceptable_zones: [north, east]
+    forbidden_zones: [southwest, center]
+    weight: 6
+    violation_severity: { forbidden: 17, acceptable_not_ideal: 4 }
+    remedies:
+      - condition: "Children bedroom is in a forbidden zone"
+        suggestion: "Prefer west or northwest sectors for children rooms."
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - room_type: guest_bedroom
+    ideal_zones: [northwest]
+    acceptable_zones: [west, north]
+    forbidden_zones: [southwest, center]
+    weight: 5
+    violation_severity: { forbidden: 15, acceptable_not_ideal: 3 }
+    remedies:
+      - condition: "Guest bedroom is in a forbidden zone"
+        suggestion: "Use northwest guest placement when possible."
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - room_type: pooja_room
+    ideal_zones: [northeast]
+    acceptable_zones: [east, north, center]
+    forbidden_zones: [southwest, southeast]
+    weight: 8
+    violation_severity: { forbidden: 24, acceptable_not_ideal: 4 }
+    remedies:
+      - condition: "Pooja room is in a forbidden zone"
+        suggestion: "Relocate pooja area to northeast; keep clutter and heavy storage away."
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - room_type: study
+    ideal_zones: [west, northeast, north]
+    acceptable_zones: [east, northwest]
+    forbidden_zones: [southwest, center]
+    weight: 5
+    violation_severity: { forbidden: 14, acceptable_not_ideal: 3 }
+    remedies:
+      - condition: "Study is in a forbidden zone"
+        suggestion: "Prefer north, northeast, or west-oriented study placement."
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - room_type: home_office
+    ideal_zones: [north, west, northeast]
+    acceptable_zones: [east, northwest]
+    forbidden_zones: [southwest, center]
+    weight: 6
+    violation_severity: { forbidden: 16, acceptable_not_ideal: 3 }
+    remedies:
+      - condition: "Home office is in a forbidden zone"
+        suggestion: "Move workspace to north or west with stable daylight."
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - room_type: bathroom
+    ideal_zones: [west, northwest]
+    acceptable_zones: [south, southeast]
+    forbidden_zones: [northeast, center]
+    weight: 7
+    violation_severity: { forbidden: 21, acceptable_not_ideal: 4 }
+    remedies:
+      - condition: "Bathroom is in a forbidden zone"
+        suggestion: "Place wet area toward west or northwest when layout permits."
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - room_type: toilet
+    ideal_zones: [west, northwest]
+    acceptable_zones: [south, southeast]
+    forbidden_zones: [northeast, center]
+    weight: 7
+    violation_severity: { forbidden: 21, acceptable_not_ideal: 4 }
+    remedies:
+      - condition: "Toilet is in a forbidden zone"
+        suggestion: "Prefer west or northwest toilet core."
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - room_type: store_room
+    ideal_zones: [south, southwest, west]
+    acceptable_zones: [northwest]
+    forbidden_zones: [northeast, center]
+    weight: 4
+    violation_severity: { forbidden: 12, acceptable_not_ideal: 3 }
+    remedies:
+      - condition: "Store room is in a forbidden zone"
+        suggestion: "Shift heavier storage toward south or west sectors."
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - room_type: utility
+    ideal_zones: [southeast, northwest]
+    acceptable_zones: [south, west]
+    forbidden_zones: [northeast, center]
+    weight: 4
+    violation_severity: { forbidden: 12, acceptable_not_ideal: 3 }
+    remedies:
+      - condition: "Utility is in a forbidden zone"
+        suggestion: "Prefer southeast or northwest utility service area."
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - room_type: staircase
+    ideal_zones: [south, west, southwest]
+    acceptable_zones: [northwest]
+    forbidden_zones: [northeast, center]
+    weight: 8
+    violation_severity: { forbidden: 24, acceptable_not_ideal: 5 }
+    remedies:
+      - condition: "Staircase is in a forbidden zone"
+        suggestion: "Move staircase toward south or west bands and avoid center crossing."
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - room_type: corridor
+    ideal_zones: [north, south, east, west, center]
+    acceptable_zones: [northeast, northwest, southeast, southwest]
+    forbidden_zones: []
+    weight: 3
+    violation_severity: { forbidden: 0, acceptable_not_ideal: 2 }
+    remedies:
+      - condition: "Circulation is inefficient in placement"
+        suggestion: "Keep corridor compact and avoid dead-end circulation loops."
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - room_type: balcony
+    ideal_zones: [north, east, northeast]
+    acceptable_zones: [northwest, southeast]
+    forbidden_zones: [southwest]
+    weight: 4
+    violation_severity: { forbidden: 12, acceptable_not_ideal: 3 }
+    remedies:
+      - condition: "Balcony in unfavorable quadrant"
+        suggestion: "Prioritize balcony openings toward north or east where possible."
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - room_type: veranda
+    ideal_zones: [north, east]
+    acceptable_zones: [northeast, northwest]
+    forbidden_zones: [southwest]
+    weight: 4
+    violation_severity: { forbidden: 12, acceptable_not_ideal: 3 }
+    remedies:
+      - condition: "Veranda in unfavorable quadrant"
+        suggestion: "Use north/east side for light and positive frontage."
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - room_type: courtyard
+    ideal_zones: [center]
+    acceptable_zones: [northeast, north, east]
+    forbidden_zones: [southwest]
+    weight: 6
+    violation_severity: { forbidden: 18, acceptable_not_ideal: 4 }
+    remedies:
+      - condition: "Courtyard not aligned with center intent"
+        suggestion: "Keep courtyard lightwell near central or northeast influence."
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - room_type: garage
+    ideal_zones: [northwest, west, north]
+    acceptable_zones: [southeast]
+    forbidden_zones: [northeast, center]
+    weight: 4
+    violation_severity: { forbidden: 11, acceptable_not_ideal: 3 }
+    remedies:
+      - condition: "Garage in unfavorable zone"
+        suggestion: "Place vehicle bay toward northwest/west where access permits."
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - room_type: servant_room
+    ideal_zones: [northwest, southeast]
+    acceptable_zones: [west, south]
+    forbidden_zones: [northeast, center]
+    weight: 3
+    violation_severity: { forbidden: 10, acceptable_not_ideal: 3 }
+    remedies:
+      - condition: "Servant room in unfavorable zone"
+        suggestion: "Move servant accommodation to northwest/southeast service side."
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - room_type: overhead_water_tank
+    ideal_zones: [southwest, west, south]
+    acceptable_zones: [northwest]
+    forbidden_zones: [northeast, center]
+    weight: 6
+    violation_severity: { forbidden: 18, acceptable_not_ideal: 4 }
+    remedies:
+      - condition: "Overhead water tank is in a forbidden zone"
+        suggestion: "Relocate overhead tank toward southwest or west rooftop area."
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - room_type: underground_water_tank
+    ideal_zones: [northeast, north, east]
+    acceptable_zones: [northwest]
+    forbidden_zones: [southwest, center]
+    weight: 6
+    violation_severity: { forbidden: 18, acceptable_not_ideal: 4 }
+    remedies:
+      - condition: "Underground water tank is in a forbidden zone"
+        suggestion: "Prefer underground tank in northeast or north side."
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"
+
+  - room_type: septic_tank
+    ideal_zones: [northwest, west]
+    acceptable_zones: [south]
+    forbidden_zones: [northeast, center]
+    weight: 6
+    violation_severity: { forbidden: 19, acceptable_not_ideal: 4 }
+    remedies:
+      - condition: "Septic tank is in a forbidden zone"
+        suggestion: "Shift septic tank to northwest/west sanitary service side."
+    notes: "Heuristic Vaastu baseline for planning use."
+    source: "Market Vaastu heuristic baseline (non-statutory)"
+    last_verified: "2026-08-21"

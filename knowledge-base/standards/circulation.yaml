@@ -1,0 +1,162 @@
+# Building standards — circulation: corridors, doorways, stairs, ramps
+# schema: standards.circulation/v1
+#
+# NOTHING IN THIS FILE HAS BEEN VERIFIED AGAINST THE PRIMARY SOURCE YET.
+# Every numeric field below is null. The loader raises StandardNotFoundError on
+# lookup rather than letting a null or a guessed clearance reach the solver.
+#
+# Entry states (enforced by backend/app/kb/standards_loader.py):
+#   placeholder     source starts with "TODO", every value null, last_verified null
+#   authored        source cites the clause, required values populated, last_verified set
+#   not_applicable  applicability: not_applicable + not_applicable_reason, values null
+#
+# verification is orthogonal and always one of:
+#   verified_against_primary_source | unverified_against_primary_source
+# The loader tags every value from an unverified entry with provenance tier
+# "unverified", and that tag survives into the customer-facing report.
+#
+# Circulation is keyed by `element`, not by room_type, because a doorway or a
+# landing is not a room. `applies_to_room_types` links an element back to the
+# canonical room vocabulary where such a link exists, so the coverage check can
+# see that e.g. `corridor` is governed by the corridor element.
+version: 1
+schema: standards.circulation/v1
+jurisdiction: national
+authority: "National Building Code of India"
+national_fallback: true
+
+# min_clear_width_m     narrowest permitted clear width
+# min_clear_height_m    lowest permitted clear height / headroom
+# max_travel_distance_m longest permitted travel to an exit
+# min_tread_m           minimum going of a stair tread
+# max_riser_m           maximum height of a stair riser
+# min_landing_depth_m   minimum depth of an intermediate landing
+# max_slope_ratio       steepest permitted ramp slope, as run:rise (e.g. 12 => 1:12)
+elements:
+  - element: corridor
+    applies_to_room_types: [corridor]
+    min_clear_width_m: null
+    min_clear_height_m: null
+    max_travel_distance_m: null
+    min_tread_m: null
+    max_riser_m: null
+    min_landing_depth_m: null
+    max_slope_ratio: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null
+
+  - element: internal_staircase
+    applies_to_room_types: [staircase]
+    min_clear_width_m: null
+    min_clear_height_m: null
+    max_travel_distance_m: null
+    min_tread_m: null
+    max_riser_m: null
+    min_landing_depth_m: null
+    max_slope_ratio: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null
+
+  - element: external_staircase
+    applies_to_room_types: [staircase]
+    min_clear_width_m: null
+    min_clear_height_m: null
+    max_travel_distance_m: null
+    min_tread_m: null
+    max_riser_m: null
+    min_landing_depth_m: null
+    max_slope_ratio: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null
+
+  - element: main_doorway
+    applies_to_room_types: [entrance_foyer]
+    min_clear_width_m: null
+    min_clear_height_m: null
+    max_travel_distance_m: null
+    min_tread_m: null
+    max_riser_m: null
+    min_landing_depth_m: null
+    max_slope_ratio: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null
+
+  - element: internal_doorway
+    applies_to_room_types: []
+    min_clear_width_m: null
+    min_clear_height_m: null
+    max_travel_distance_m: null
+    min_tread_m: null
+    max_riser_m: null
+    min_landing_depth_m: null
+    max_slope_ratio: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null
+
+  - element: bathroom_doorway
+    applies_to_room_types: [bathroom, toilet]
+    min_clear_width_m: null
+    min_clear_height_m: null
+    max_travel_distance_m: null
+    min_tread_m: null
+    max_riser_m: null
+    min_landing_depth_m: null
+    max_slope_ratio: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null
+
+  - element: stair_landing
+    applies_to_room_types: [staircase]
+    min_clear_width_m: null
+    min_clear_height_m: null
+    max_travel_distance_m: null
+    min_tread_m: null
+    max_riser_m: null
+    min_landing_depth_m: null
+    max_slope_ratio: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null
+
+  - element: ramp
+    applies_to_room_types: []
+    min_clear_width_m: null
+    min_clear_height_m: null
+    max_travel_distance_m: null
+    min_tread_m: null
+    max_riser_m: null
+    min_landing_depth_m: null
+    max_slope_ratio: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null

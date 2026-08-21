@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.venv/
+backend/.venv311/
+**/.venv*/
+.env
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+node_modules/
+.next/
+out/
+dist/
+*.log
+.DS_Store

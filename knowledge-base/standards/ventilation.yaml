@@ -1,0 +1,368 @@
+# Building standards — ventilation and natural light
+# schema: standards.ventilation/v1
+#
+# NOTHING IN THIS FILE HAS BEEN VERIFIED AGAINST THE PRIMARY SOURCE YET.
+# Every numeric field below is null. That is deliberate: the loader
+# (backend/app/kb/standards_loader.py) raises StandardNotFoundError rather than
+# letting a null or a guessed number reach the solver, so an unauthored entry
+# fails loudly at lookup time instead of producing a plan that looks compliant
+# and is not.
+#
+# An entry is in exactly one of three states, and the loader enforces it:
+#
+#   placeholder     source starts with "TODO", every value null, last_verified null
+#   authored        source cites the clause, required values populated,
+#                   last_verified: YYYY-MM-DD set
+#   not_applicable  applicability: not_applicable + not_applicable_reason set,
+#                   every value null. This is an ANSWER, not a gap: it means the
+#                   code genuinely prescribes nothing for this space.
+#
+# verification is separate from all three and must always be one of:
+#   verified_against_primary_source     someone read the clause
+#   unverified_against_primary_source   nobody has yet -- the loader tags every
+#                                       value it returns from such an entry with
+#                                       provenance tier "unverified", and that tag
+#                                       survives into the customer-facing report.
+version: 1
+schema: standards.ventilation/v1
+jurisdiction: national
+authority: "National Building Code of India"
+national_fallback: true
+
+# min_openable_area_fraction        openable window area as a fraction of floor area
+# min_natural_light_area_fraction   glazed area as a fraction of floor area
+# min_air_changes_per_hour          required air changes per hour
+# mechanical_ventilation_required   true when natural ventilation alone is not accepted
+# min_openable_area_sqm             absolute floor on openable area, where the code
+#                                   sets one in addition to the fraction
+rooms:
+  - room_type: entrance_foyer
+    min_openable_area_fraction: null
+    min_natural_light_area_fraction: null
+    min_air_changes_per_hour: null
+    mechanical_ventilation_required: null
+    min_openable_area_sqm: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null
+
+  - room_type: living_room
+    min_openable_area_fraction: null
+    min_natural_light_area_fraction: null
+    min_air_changes_per_hour: null
+    mechanical_ventilation_required: null
+    min_openable_area_sqm: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null
+
+  - room_type: dining_room
+    min_openable_area_fraction: null
+    min_natural_light_area_fraction: null
+    min_air_changes_per_hour: null
+    mechanical_ventilation_required: null
+    min_openable_area_sqm: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null
+
+  - room_type: kitchen
+    min_openable_area_fraction: null
+    min_natural_light_area_fraction: null
+    min_air_changes_per_hour: null
+    mechanical_ventilation_required: null
+    min_openable_area_sqm: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null
+
+  - room_type: master_bedroom
+    min_openable_area_fraction: null
+    min_natural_light_area_fraction: null
+    min_air_changes_per_hour: null
+    mechanical_ventilation_required: null
+    min_openable_area_sqm: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null
+
+  - room_type: bedroom
+    min_openable_area_fraction: null
+    min_natural_light_area_fraction: null
+    min_air_changes_per_hour: null
+    mechanical_ventilation_required: null
+    min_openable_area_sqm: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null
+
+  - room_type: children_bedroom
+    min_openable_area_fraction: null
+    min_natural_light_area_fraction: null
+    min_air_changes_per_hour: null
+    mechanical_ventilation_required: null
+    min_openable_area_sqm: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null
+
+  - room_type: guest_bedroom
+    min_openable_area_fraction: null
+    min_natural_light_area_fraction: null
+    min_air_changes_per_hour: null
+    mechanical_ventilation_required: null
+    min_openable_area_sqm: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null
+
+  - room_type: pooja_room
+    min_openable_area_fraction: null
+    min_natural_light_area_fraction: null
+    min_air_changes_per_hour: null
+    mechanical_ventilation_required: null
+    min_openable_area_sqm: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null
+
+  - room_type: study
+    min_openable_area_fraction: null
+    min_natural_light_area_fraction: null
+    min_air_changes_per_hour: null
+    mechanical_ventilation_required: null
+    min_openable_area_sqm: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null
+
+  - room_type: home_office
+    min_openable_area_fraction: null
+    min_natural_light_area_fraction: null
+    min_air_changes_per_hour: null
+    mechanical_ventilation_required: null
+    min_openable_area_sqm: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null
+
+  - room_type: bathroom
+    min_openable_area_fraction: null
+    min_natural_light_area_fraction: null
+    min_air_changes_per_hour: null
+    mechanical_ventilation_required: null
+    min_openable_area_sqm: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null
+
+  - room_type: toilet
+    min_openable_area_fraction: null
+    min_natural_light_area_fraction: null
+    min_air_changes_per_hour: null
+    mechanical_ventilation_required: null
+    min_openable_area_sqm: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null
+
+  - room_type: store_room
+    min_openable_area_fraction: null
+    min_natural_light_area_fraction: null
+    min_air_changes_per_hour: null
+    mechanical_ventilation_required: null
+    min_openable_area_sqm: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null
+
+  - room_type: utility
+    min_openable_area_fraction: null
+    min_natural_light_area_fraction: null
+    min_air_changes_per_hour: null
+    mechanical_ventilation_required: null
+    min_openable_area_sqm: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null
+
+  - room_type: staircase
+    min_openable_area_fraction: null
+    min_natural_light_area_fraction: null
+    min_air_changes_per_hour: null
+    mechanical_ventilation_required: null
+    min_openable_area_sqm: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null
+
+  - room_type: corridor
+    min_openable_area_fraction: null
+    min_natural_light_area_fraction: null
+    min_air_changes_per_hour: null
+    mechanical_ventilation_required: null
+    min_openable_area_sqm: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null
+
+  - room_type: balcony
+    min_openable_area_fraction: null
+    min_natural_light_area_fraction: null
+    min_air_changes_per_hour: null
+    mechanical_ventilation_required: null
+    min_openable_area_sqm: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null
+
+  - room_type: veranda
+    min_openable_area_fraction: null
+    min_natural_light_area_fraction: null
+    min_air_changes_per_hour: null
+    mechanical_ventilation_required: null
+    min_openable_area_sqm: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null
+
+  - room_type: courtyard
+    min_openable_area_fraction: null
+    min_natural_light_area_fraction: null
+    min_air_changes_per_hour: null
+    mechanical_ventilation_required: null
+    min_openable_area_sqm: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null
+
+  - room_type: garage
+    min_openable_area_fraction: null
+    min_natural_light_area_fraction: null
+    min_air_changes_per_hour: null
+    mechanical_ventilation_required: null
+    min_openable_area_sqm: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null
+
+  - room_type: servant_room
+    min_openable_area_fraction: null
+    min_natural_light_area_fraction: null
+    min_air_changes_per_hour: null
+    mechanical_ventilation_required: null
+    min_openable_area_sqm: null
+    applicability: applicable
+    not_applicable_reason: null
+    verification: "unverified_against_primary_source"
+    source: "TODO — awaiting primary-source verification"
+    last_verified: null
+    notes: null
+
+  - room_type: overhead_water_tank
+    min_openable_area_fraction: null
+    min_natural_light_area_fraction: null
+    min_air_changes_per_hour: null
+    mechanical_ventilation_required: null
+    min_openable_area_sqm: null
+    applicability: not_applicable
+    not_applicable_reason: >-
+      Not an occupiable space; no habitable-room ventilation requirement
+      applies.
+    verification: "unverified_against_primary_source"
+    source: "NBC 2016 — no requirement prescribed for this space type"
+    last_verified: null
+    notes: null
+
+  - room_type: underground_water_tank
+    min_openable_area_fraction: null
+    min_natural_light_area_fraction: null
+    min_air_changes_per_hour: null
+    mechanical_ventilation_required: null
+    min_openable_area_sqm: null
+    applicability: not_applicable
+    not_applicable_reason: >-
+      Not an occupiable space; no habitable-room ventilation requirement
+      applies.
+    verification: "unverified_against_primary_source"
+    source: "NBC 2016 — no requirement prescribed for this space type"
+    last_verified: null
+    notes: null
+
+  - room_type: septic_tank
+    min_openable_area_fraction: null
+    min_natural_light_area_fraction: null
+    min_air_changes_per_hour: null
+    mechanical_ventilation_required: null
+    min_openable_area_sqm: null
+    applicability: not_applicable
+    not_applicable_reason: >-
+      Vented under the drainage clauses, not under habitable-room ventilation;
+      no room ventilation requirement applies.
+    verification: "unverified_against_primary_source"
+    source: "NBC 2016 — no requirement prescribed for this space type"
+    last_verified: null
+    notes: null

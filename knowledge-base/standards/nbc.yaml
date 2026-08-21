@@ -1,0 +1,10 @@
+# Placeholder — National Building Code of India. Values not yet populated.
+version: 1
+namespace: standards.nbc
+rules:
+  - id: nbc.room.min_area.habitable
+    title: Minimum area of a habitable room
+    source: "NBC 2016, Part 3"
+    type: hard
+    applies_to: { room_class: habitable }
+    params: { min_area_sqm: null, min_width_m: null }
