@@ -94,6 +94,9 @@ def _standards_kb(tmp_path: Path):
                 room_minimum("bedroom", min_area_sqm=6.5, min_width_m=2.4),
                 room_minimum("kitchen", min_area_sqm=4.5, min_width_m=1.8),
                 room_minimum("toilet", min_area_sqm=1.8, min_width_m=1.2),
+                # The solver adds an implicit corridor when a brief names no
+                # circulation space, and it is a real room with a real minimum.
+                room_minimum("corridor", min_area_sqm=3.0, min_width_m=1.2),
             ],
         )
     )

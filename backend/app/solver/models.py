@@ -28,7 +28,10 @@ class RoomPlacement(BaseModel):
     rotation_deg: Literal[0, 90] = 0
     door_positions: list[dict] = Field(
         default_factory=list
-    )  # each: {"x_ft": float, "y_ft": float, "wall": Literal["N", "S", "E", "W"]}
+    )  # each: {"x_ft": float, "y_ft": float, "wall": Literal["N","S","E","W"], "width_ft": float, "kind": str}
+    window_positions: list[dict] = Field(
+        default_factory=list
+    )  # same shape as door_positions; kind == "window"
 
 
 class LayoutCandidate(BaseModel):
@@ -37,6 +40,25 @@ class LayoutCandidate(BaseModel):
     plot_depth_ft: float
     objective_score: float | None = None
     optimality_proven: bool = True
+
+    #: Which rung of ``layout_solver.QUALITY_TIERS`` produced this layout, and
+    #: the sentence explaining what that rung gave up. Carried on the candidate
+    #: rather than computed downstream because only the solver knows which
+    #: constraints it had to drop to return anything at all, and a relaxed plan
+    #: that does not say so is worse than no plan.
+    quality_tier: str | None = None
+    quality_note: str | None = None
+
+    #: Problems the opening pass could not solve -- a room nothing can reach, a
+    #: habitable room with no exterior wall. Kept on the candidate so a layout
+    #: that is geometrically fine and practically unusable says so.
+    opening_issues: list[str] = Field(default_factory=list)
+    unreachable_rooms: list[str] = Field(default_factory=list)
+
+    #: The buildable rectangle the rooms had to fit inside, with the setbacks
+    #: and their provenance. ``None`` means no setback band was resolvable and
+    #: the layout was drawn to the plot line.
+    envelope: Optional[dict] = None
 
 
 class SolverInput(BaseModel):

@@ -13,3 +13,11 @@ out/
 dist/
 *.log
 .DS_Store
+
+# Local databases created by running the app outside Docker.
+backend/*.db
+
+# Learned parser conventions are per-deployment state, not source. They are
+# written by the refinement loop from one client's corrections, so committing
+# one deployment's file would push its habits onto every other.
+knowledge-base/learned/*.json

@@ -68,6 +68,11 @@ def _set_room_rule(
     raise AssertionError(f"room_type {room_type!r} not found in room_zones.yaml")
 
 
+#: A canonical room type no solver test puts on a plot, so forbidding it in the
+#: Brahmasthan constrains nothing.
+INERT_CENTER_OCCUPANT = "septic_tank"
+
+
 def _prepare_vaastu_kb(
     tmp_path: Path,
     *,
@@ -86,7 +91,12 @@ def _prepare_vaastu_kb(
     brahmasthan_path = root / "brahmasthan_rules.yaml"
     brah_doc = yaml.safe_load(brahmasthan_path.read_text(encoding="utf-8"))
     brah_doc["rule"]["extent"] = {"grid": 9, "center_fraction": None}
-    brah_doc["rule"]["forbidden_occupants"] = forbidden_center_occupants
+    # An authored rule must carry rule data, and the loader counts an empty
+    # list as no data at all -- deliberately, since a half-filled Vaastu rule
+    # scores wrongly. Tests that only want the Brahmasthan out of the way name a
+    # room type their spec never asks for, which is an authored rule that
+    # happens not to bite, rather than a rule with a hole in it.
+    brah_doc["rule"]["forbidden_occupants"] = forbidden_center_occupants or [INERT_CENTER_OCCUPANT]
     brah_doc["rule"]["discouraged_occupants"] = []
     brah_doc["rule"]["permitted_occupants"] = []
     brah_doc["rule"]["weight"] = 9
@@ -172,7 +182,11 @@ def test_forbidden_zone_soft_constraint_still_solves(tmp_path: Path) -> None:
         requirement_spec={
             "plot": {"width_ft": 12.0, "depth_ft": 12.0, "shape": "rectangle"},
             "rooms": [
-                {"room_type": "bedroom", "count": 1, "priority": "must_have", "target_area_sqft": 36.0}
+                # 64 sqft, matching the 8x8 forced below. The fixture's own
+                # bedroom minimum is 5.0 sqm -- 53.8 sqft -- so a 36 sqft target
+                # was never satisfiable here, and it now also caps the room
+                # below the geometry the test forces on it.
+                {"room_type": "bedroom", "count": 1, "priority": "must_have", "target_area_sqft": 64.0}
             ],
         },
         grid_resolution_ft=1.0,
@@ -184,6 +198,12 @@ def test_forbidden_zone_soft_constraint_still_solves(tmp_path: Path) -> None:
     _ = (solver, room_vars)
 
     # Force center geometry and re-solve to confirm soft behavior remains feasible.
+    #
+    # 8x8 at (2,2), not 6x6 at (3,3): the centroid lands in the middle band
+    # either way, but the fixture's own bedroom minimum is 5.0 sqm / 2.0 m --
+    # 53.8 sqft and 6'7" -- and a 6x6 room clears neither. Forcing geometry that
+    # contradicts the minimum-size constraints makes the model INFEASIBLE for a
+    # reason that has nothing to do with the Vaastu behaviour under test.
     forced_model, forced_room_vars = build_base_model(solver_input)
     add_minimum_size_constraints(
         forced_model,
@@ -193,10 +213,10 @@ def test_forbidden_zone_soft_constraint_still_solves(tmp_path: Path) -> None:
     )
     forced_room_id = next(iter(forced_room_vars))
     forced_room = forced_room_vars[forced_room_id]
-    forced_model.Add(forced_room["x"] == 3)
-    forced_model.Add(forced_room["y"] == 3)
-    forced_model.Add(forced_room["width"] == 6)
-    forced_model.Add(forced_room["height"] == 6)
+    forced_model.Add(forced_room["x"] == 2)
+    forced_model.Add(forced_room["y"] == 2)
+    forced_model.Add(forced_room["width"] == 8)
+    forced_model.Add(forced_room["height"] == 8)
 
     forced_terms = negotiate_room_sizes(
         forced_model,
@@ -479,8 +499,13 @@ def test_higher_vaastu_weight_prefers_zone_quality_over_area_target(tmp_path: Pa
         vaastu_penalty = solver.Value(penalty_var)
         return area_deviation, vaastu_penalty
 
+    # The gap has to be wide enough for the trade to actually happen. Area is
+    # weighted an order of magnitude above Vaastu by design -- a workable house
+    # outranks a zone preference -- so at vaastu_weight=25 the model will still
+    # not give up meaningful floor area to improve a zone, and the assertion
+    # below would be testing the calibration rather than the mechanism.
     low_area_dev, low_vaastu_penalty = run(vaastu_weight=1)
-    high_area_dev, high_vaastu_penalty = run(vaastu_weight=25)
+    high_area_dev, high_vaastu_penalty = run(vaastu_weight=3000)
 
     assert high_vaastu_penalty < low_vaastu_penalty
     assert high_area_dev > low_area_dev

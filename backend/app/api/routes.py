@@ -34,6 +34,7 @@ edges, and the summary's failure never takes a computed layout down with it.
 
 from __future__ import annotations
 
+import json
 import logging
 from datetime import date
 from typing import Annotated, Any, Literal
@@ -53,6 +54,13 @@ from app.api.deps import (
     kb_fingerprint,
 )
 from app.api.edit_validation import EditValidationResult, validate_edited_layout
+from app.api.plan_service import (
+    RefinementError,
+    apply_refinement,
+    build_plan,
+    learn_from_refinement,
+)
+from app.parser.prompt_memory import load_memory, remember, retire, save_memory
 from app.api.layout_state import LayoutStore, StoredCandidate, StoredLayout
 from app.config import get_settings
 from app.export.dxf_export import ProjectMetadata as DxfMetadata
@@ -954,3 +962,459 @@ def export_dxf(
             f"{layout.layout_id}-candidate-{stored.candidate_id}.dxf",
         ),
     )
+
+
+# ------------------------------------------------------- one plan, then better
+
+
+class PlanRequest(BaseModel):
+    """A brief, in whichever form the caller has it.
+
+    ``brief`` and ``spec`` are alternatives, not both. A caller with free text
+    sends the text and pays for one parse; a caller who has already parsed (or
+    is refining, and holds a spec the client has corrected) sends the spec and
+    skips the model entirely.
+    """
+
+    brief: str | None = None
+    spec: RequirementSpec | None = None
+    project_name: str = "Generated Plan"
+    city: str | None = None
+    max_solve_time_seconds: float = Field(default=30.0, gt=0.0, le=300.0)
+    grid_resolution_ft: float = Field(default=0.5, gt=0.0, le=2.0)
+    explain: bool = True
+
+
+class RefineRequest(BaseModel):
+    """What the client wants changed, in their own words."""
+
+    feedback: str = Field(min_length=1)
+    #: Fold this correction into the parser's learned guidance for next time.
+    #: Defaults on: a correction nobody learns from is a correction the client
+    #: will have to make again.
+    learn: bool = True
+    max_solve_time_seconds: float = Field(default=30.0, gt=0.0, le=300.0)
+
+
+class PlanResponse(BaseModel):
+    """One plan, everything about it, and how to change it.
+
+    Deliberately one object rather than a list. The client asked for their plan,
+    not for a shortlist to adjudicate; the alternatives the solver considered
+    are a number here (``considered``), not a menu.
+    """
+
+    layout_id: str
+    candidate_id: int
+    revision: int
+    generation_event_id: int
+    requirement_spec: dict[str, Any]
+
+    sheet_svg: str
+    plan_svg: str
+    rooms: list[RoomPlacement]
+    plot_width_ft: float
+    plot_depth_ft: float
+    envelope: dict[str, Any] | None = None
+
+    report: LayoutReport
+    vaastu_score: float
+    vaastu_findings: list[dict[str, Any]] = Field(default_factory=list)
+    vaastu_remedies: list[dict[str, Any]] = Field(default_factory=list)
+    code_compliance_pass: bool
+
+    quality_tier: str | None = None
+    #: Everything the plan gave up to exist, in plain words. Empty is a real
+    #: answer and means nothing was compromised.
+    compromises: list[str] = Field(default_factory=list)
+    provenance_notes: list[str] = Field(default_factory=list)
+    considered: int = 1
+
+    plain_language_summary: str | None = None
+    summary_unavailable_reason: str | None = None
+    #: Refinement only: what the feedback changed, and what it could not.
+    applied_changes: list[str] = Field(default_factory=list)
+    unhandled_feedback: list[str] = Field(default_factory=list)
+    learned: list[str] = Field(default_factory=list)
+
+
+def _plan_response(
+    *,
+    layout: StoredLayout,
+    stored: StoredCandidate,
+    plan: Any,
+    revision: int,
+    applied: list[str] | None = None,
+    unhandled: list[str] | None = None,
+    learned: list[str] | None = None,
+) -> PlanResponse:
+    return PlanResponse(
+        layout_id=layout.layout_id,
+        candidate_id=stored.candidate_id,
+        revision=revision,
+        generation_event_id=layout.generation_event_id,
+        requirement_spec=layout.requirement_spec,
+        sheet_svg=plan.sheet_svg,
+        plan_svg=plan.plan_svg,
+        rooms=list(plan.candidate.rooms),
+        plot_width_ft=plan.candidate.plot_width_ft,
+        plot_depth_ft=plan.candidate.plot_depth_ft,
+        envelope=plan.candidate.envelope,
+        report=plan.report,
+        vaastu_score=plan.report.vaastu_score,
+        vaastu_findings=plan.vaastu_findings,
+        vaastu_remedies=plan.vaastu_remedies,
+        code_compliance_pass=plan.report.code_compliance_pass,
+        quality_tier=plan.candidate.quality_tier,
+        compromises=plan.compromises,
+        provenance_notes=plan.provenance_notes,
+        considered=plan.considered,
+        plain_language_summary=stored.plain_language_summary,
+        summary_unavailable_reason=stored.summary_unavailable_reason,
+        applied_changes=applied or [],
+        unhandled_feedback=unhandled or [],
+        learned=learned or [],
+    )
+
+
+def _infeasible_response(solver_result: Any) -> JSONResponse:
+    """422 with the shortfall, distinguishing "cannot" from "ran out of time".
+
+    Those two are the same absence of a plan and completely different advice: a
+    timeout tells the client to wait longer, an infeasibility tells them to
+    change the brief. Reporting one as the other sends people off rewriting a
+    brief that was fine.
+    """
+    report = solver_result.infeasibility_report or {"reason": "solver_returned_no_candidates"}
+    timed_out = str(report.get("reason", "")) == "solver_timed_out"
+    return JSONResponse(
+        status_code=_HTTP_422,
+        content={
+            "infeasible": True,
+            "timed_out": timed_out,
+            "detail": (
+                "the search ran out of time before it found a layout. Nothing is "
+                "necessarily wrong with the brief -- try again with a longer solve time"
+                if timed_out
+                else "no layout satisfies this brief. The report below states the "
+                "shortfall and what could be relaxed to clear it"
+            ),
+            "infeasibility_report": report,
+            "logged_as_generation": False,
+        },
+    )
+
+
+def _store_plan(
+    *,
+    session: Session,
+    store: LayoutStore,
+    spec: dict[str, Any],
+    plan: Any,
+    vaastu_kb: Any,
+    standards_kb: Any,
+    city: str | None,
+    grid_resolution_ft: float,
+    llm_client: LLMClient | None,
+    explain: bool,
+) -> tuple[StoredLayout, StoredCandidate]:
+    """Log the generation and put the plan in the store, as ``/generate`` does.
+
+    Same two side effects in the same order, because the feedback corpus is only
+    worth anything if a plan produced through this route lines up with one
+    produced through the other.
+    """
+    summary, reason = _summarise(plan.report, llm_client, wanted=explain)
+    stored = StoredCandidate(
+        candidate_id=1,
+        rank=1,
+        candidate=plan.candidate,
+        report=plan.report,
+        svg=plan.sheet_svg,
+        plain_language_summary=summary,
+        summary_unavailable_reason=reason,
+        room_type_sequence=tuple(room.room_type for room in plan.candidate.rooms),
+    )
+
+    vaastu_version, vaastu_hash = kb_fingerprint(vaastu_kb.root)
+    standards_version, standards_hash = kb_fingerprint(standards_kb.root)
+    event = log_generation(
+        session,
+        requirement_spec=spec,
+        candidates=[_logged_candidate_payload(stored)],
+        vaastu_kb_version=vaastu_version,
+        vaastu_kb_hash=vaastu_hash,
+        standards_kb_version=standards_version,
+        standards_kb_hash=standards_hash,
+    )
+    layout = store.create(
+        requirement_spec=spec,
+        generation_event_id=int(event.id),
+        candidates=[stored],
+        city=city,
+        grid_resolution_ft=grid_resolution_ft,
+    )
+    return layout, stored
+
+
+@router.post("/plan", response_model=None)
+def create_plan(
+    body: PlanRequest,
+    vaastu_kb: Annotated[VaastuKnowledgeBase, Depends(get_vaastu_kb_dependency)],
+    standards_kb: Annotated[StandardsKnowledgeBase, Depends(get_standards_kb_dependency)],
+    solver: Annotated[LayoutSolver, Depends(get_layout_solver)],
+    llm_client: Annotated[LLMClient | None, Depends(get_llm_client_dependency)],
+    session: Annotated[Session, Depends(get_feedback_session)],
+    store: Annotated[LayoutStore, Depends(get_layout_store)],
+) -> Any:
+    """Brief -> one finished, drawn, scored plan.
+
+    The whole pipeline behind a single call, answering with *the* plan rather
+    than a shortlist. The solver still ranks several layouts internally --
+    ``considered`` reports how many -- and the best one is what comes back.
+
+    422 when the brief cannot be satisfied, carrying the shortfall and what to
+    relax, or when the parser needs a question answered before it will guess.
+    """
+    if body.spec is not None:
+        spec = body.spec.model_dump(mode="json")
+    elif body.brief and body.brief.strip():
+        if llm_client is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=(
+                    "reading a free-text brief needs an LLM provider and none is "
+                    "configured. Set LLM_PROVIDER and the matching API key, or post a "
+                    "'spec' instead of a 'brief'"
+                ),
+            )
+        parsed = extract_requirements_from_text(body.brief, client=llm_client)
+        if "questions" in parsed:
+            return JSONResponse(status_code=_HTTP_422, content=parsed)
+        spec = parsed
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="send either a free-text 'brief' or an already-parsed 'spec'",
+        )
+
+    try:
+        plan, solver_result = build_plan(
+            spec,
+            solver=solver,
+            standards_kb=standards_kb,
+            vaastu_kb=vaastu_kb,
+            city=body.city,
+            grid_resolution_ft=body.grid_resolution_ft,
+            max_solve_time_seconds=body.max_solve_time_seconds,
+            project_name=body.project_name,
+        )
+    except (StandardsKBError, VaastuKBError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                f"a rule this brief needs has not been transcribed into the knowledge "
+                f"base yet, so no layout can be generated for it: {exc}"
+            ),
+        ) from exc
+
+    if plan is None:
+        return _infeasible_response(solver_result)
+
+    stored_spec = dict(spec)
+    if body.city is not None:
+        stored_spec["city"] = body.city
+    layout, stored = _store_plan(
+        session=session,
+        store=store,
+        spec=stored_spec,
+        plan=plan,
+        vaastu_kb=vaastu_kb,
+        standards_kb=standards_kb,
+        city=body.city,
+        grid_resolution_ft=body.grid_resolution_ft,
+        llm_client=llm_client,
+        explain=body.explain,
+    )
+    return _plan_response(layout=layout, stored=stored, plan=plan, revision=1)
+
+
+@router.post("/plan/{layout_id}/refine", response_model=None)
+def refine_plan(
+    body: RefineRequest,
+    vaastu_kb: Annotated[VaastuKnowledgeBase, Depends(get_vaastu_kb_dependency)],
+    standards_kb: Annotated[StandardsKnowledgeBase, Depends(get_standards_kb_dependency)],
+    solver: Annotated[LayoutSolver, Depends(get_layout_solver)],
+    llm_client: Annotated[LLMClient | None, Depends(get_llm_client_dependency)],
+    session: Annotated[Session, Depends(get_feedback_session)],
+    store: Annotated[LayoutStore, Depends(get_layout_store)],
+    layout_id: Annotated[str, Path(description="The layout being refined.")],
+) -> Any:
+    """Feedback on a plan -> a revised brief -> a new plan.
+
+    The important word is *brief*. Feedback changes the requirements and the
+    layout is solved again from them; it never nudges geometry directly. A plan
+    moved by hand is no longer a plan the constraints vouch for, and the moment
+    a layout stops being derivable from its brief there is no way to answer why
+    any room is where it is.
+
+    The correction is also folded into the parser's learned guidance unless
+    ``learn`` is false, so the next brief from this client starts closer.
+    """
+    layout = _layout_or_404(store, layout_id)
+    if llm_client is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "reading free-text feedback needs an LLM provider and none is "
+                "configured. Set LLM_PROVIDER and the matching API key"
+            ),
+        )
+
+    before = dict(layout.requirement_spec)
+    try:
+        revised, applied, unhandled = apply_refinement(before, body.feedback, llm_client)
+    except RefinementError as exc:
+        raise HTTPException(status_code=_HTTP_422, detail=str(exc)) from exc
+
+    city = layout.city
+    try:
+        plan, solver_result = build_plan(
+            revised,
+            solver=solver,
+            standards_kb=standards_kb,
+            vaastu_kb=vaastu_kb,
+            city=city,
+            grid_resolution_ft=layout.grid_resolution_ft,
+            max_solve_time_seconds=body.max_solve_time_seconds,
+            project_name=str(revised.get("project_name") or "Generated Plan"),
+            revision="B",
+        )
+    except (StandardsKBError, VaastuKBError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                f"the revised brief needs a rule that has not been transcribed into "
+                f"the knowledge base yet: {exc}"
+            ),
+        ) from exc
+
+    if plan is None:
+        # It is the change that broke it, so say which changes were applied. A
+        # bare infeasibility would leave the client unable to tell which of the
+        # things they asked for is the one that will not fit.
+        payload = json.loads(_infeasible_response(solver_result).body)
+        payload["applied_changes"] = applied
+        payload["unhandled_feedback"] = unhandled
+        payload["detail"] = (
+            "the changes were understood, but no layout satisfies the revised brief. "
+            "The previous plan is unchanged and still available. " + payload["detail"]
+        )
+        return JSONResponse(status_code=_HTTP_422, content=payload)
+
+    learned = (
+        learn_from_refinement(feedback=body.feedback, before=before, after=revised)
+        if body.learn
+        else []
+    )
+
+    new_layout, stored = _store_plan(
+        session=session,
+        store=store,
+        spec=revised,
+        plan=plan,
+        vaastu_kb=vaastu_kb,
+        standards_kb=standards_kb,
+        city=city,
+        grid_resolution_ft=layout.grid_resolution_ft,
+        llm_client=llm_client,
+        explain=True,
+    )
+    return _plan_response(
+        layout=new_layout,
+        stored=stored,
+        plan=plan,
+        revision=2,
+        applied=applied,
+        unhandled=unhandled,
+        learned=learned,
+    )
+
+
+class LearnedGuidanceResponse(BaseModel):
+    """What the parser has been taught, and how strongly."""
+
+    corrections_seen: int
+    active: list[dict[str, Any]] = Field(default_factory=list)
+    retired: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class TeachRequest(BaseModel):
+    """A standing instruction, given directly rather than via a correction."""
+
+    lessons: list[str] = Field(min_length=1)
+
+
+@router.get("/learned-guidance", response_model=LearnedGuidanceResponse)
+def read_learned_guidance() -> LearnedGuidanceResponse:
+    """Everything currently being injected into the parser prompt.
+
+    Readable on purpose. Guidance that silently shapes every extraction and that
+    nobody can inspect is guidance nobody can debug the day a brief starts
+    parsing strangely.
+    """
+    memory = load_memory()
+    return LearnedGuidanceResponse(
+        corrections_seen=memory.corrections_seen,
+        active=[
+            {
+                "text": item.text,
+                "origin": item.origin,
+                "evidence_count": item.evidence_count,
+                "created_at": item.created_at,
+            }
+            for item in memory.active()
+        ],
+        retired=[
+            {"text": item.text, "reason": item.retired_reason}
+            for item in memory.directives
+            if item.retired
+        ],
+    )
+
+
+@router.post("/learned-guidance", response_model=LearnedGuidanceResponse)
+def teach_parser(body: TeachRequest) -> LearnedGuidanceResponse:
+    """Add standing instructions the parser should apply to future briefs.
+
+    The direct route into the store the refinement loop writes to, for
+    conventions a client knows up front rather than discovers by correcting --
+    "we work in metres", "assume a pooja room". Same ceiling and same
+    precedence: guidance resolves ambiguity, and never overrides the fixed rules
+    or supplies a fact the brief does not state.
+    """
+    memory, _ = remember(load_memory(), body.lessons, origin="explicit_instruction")
+    save_memory(memory)
+    return read_learned_guidance()
+
+
+@router.delete("/learned-guidance", response_model=LearnedGuidanceResponse)
+def retire_guidance(
+    match: Annotated[str, Query(min_length=2, description="Substring of the directive to retire.")],
+    reason: Annotated[
+        str, Query(description="Why it is being withdrawn.")
+    ] = "withdrawn by operator",
+) -> LearnedGuidanceResponse:
+    """Retire every active directive containing ``match``. Retired, not deleted.
+
+    A rule that turned out to be wrong is itself worth a record: someone looking
+    into odd parser behaviour next month needs to see what used to be injected.
+    """
+    memory = load_memory()
+    if retire(memory, match, reason) == 0:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"no active directive contains {match!r}",
+        )
+    save_memory(memory)
+    return read_learned_guidance()

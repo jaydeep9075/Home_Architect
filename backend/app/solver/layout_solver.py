@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from time import monotonic
 from typing import Any
 
 from ortools.sat.python import cp_model
 
+from app.kb.functional_minimums import functional_minimum
 from app.kb.vaastu_loader import Zone, get_vaastu_kb
 from app.scoring.vaastu_scorer import (
     ZONE_ORDER,
@@ -21,6 +23,8 @@ from app.scoring.vaastu_scorer import (
     zone_penalty_table,
 )
 
+from .envelope import resolve_envelope
+from .openings import place_openings
 from .models import LayoutCandidate, RoomPlacement, SolverInput, SolverResult
 
 __all__ = [
@@ -34,6 +38,12 @@ __all__ = [
     "add_minimum_size_constraints",
     "add_structural_sanity_constraints",
     "add_circulation_constraints",
+    "ensure_circulation_space",
+    "add_proportion_constraints",
+    "add_envelope_constraints",
+    "add_compactness_constraints",
+    "add_habitability_constraints",
+    "plot_cutouts_ft",
     "compute_available_area",
     "negotiate_room_sizes",
     "compute_zone_indicators",
@@ -47,36 +57,85 @@ SQFT_PER_SQM = 10.7639
 HALL_ROOM_TYPES = frozenset({"hall", "hallway", "corridor"})
 DEFAULT_IMPLICIT_HALL_AREA_FT2 = 24.0
 DEFAULT_IMPLICIT_HALL_MIN_WIDTH_FT = 3.0
-CIRCULATION_OVERHEAD_FRACTION = 0.12
+#: Share of the buildable rectangle that the room rectangles cannot occupy.
+#:
+#: This is *wall thickness*, and only wall thickness. It used to be 12% and was
+#: called circulation-and-wall overhead, which double-counted: the room set
+#: always contains a corridor -- ``ensure_circulation_space`` adds one when the
+#: brief names none -- so circulation is already modelled as floor area and
+#: taking another eighth off the top charges for it twice. On a deep plot
+#: fronting the short side, where setbacks already halve the buildable width,
+#: that phantom eighth was the difference between a compliant plan and a
+#: setbacks-released one.
+#:
+#: 7% is the share 9" external and 4.5" internal walls take out of a typical
+#: small-house footprint. It stays an estimate; ``render/svg_renderer`` knows
+#: the real wall geometry and could measure it.
+WALL_OVERHEAD_FRACTION = 0.07
 
+# Sizes assumed when a brief names a room but not how big it should be, in
+# square feet. Keyed by the canonical vocabulary in ``app/kb/room_types.py``:
+# the parser normalises "hall" to living_room and "store" to store_room before
+# anything reaches here, so those spellings would be dead keys.
 ROOM_TARGET_DEFAULTS: dict[str, float] = {
+    "living_room": 180.0,
+    "dining_room": 120.0,
+    "master_bedroom": 160.0,
     "bedroom": 140.0,
+    "children_bedroom": 120.0,
+    "guest_bedroom": 120.0,
     "kitchen": 90.0,
     "toilet": 35.0,
-    "hall": 180.0,
-    "hallway": 120.0,
-    "store": 45.0,
+    "bathroom": 45.0,
+    "corridor": 90.0,
+    "entrance_foyer": 45.0,
+    "pooja_room": 24.0,
+    "balcony": 45.0,
+    "veranda": 70.0,
+    "staircase": 60.0,
+    "study": 90.0,
+    "home_office": 100.0,
+    "utility": 40.0,
     "store_room": 45.0,
+    "garage": 150.0,
 }
 
 ROOM_MAX_DEFAULTS: dict[str, float] = {
+    "living_room": 420.0,
+    "dining_room": 240.0,
+    "master_bedroom": 280.0,
     "bedroom": 240.0,
+    "children_bedroom": 200.0,
+    "guest_bedroom": 200.0,
     "kitchen": 160.0,
     "toilet": 60.0,
-    "hall": 420.0,
-    "hallway": 320.0,
-    "store": 70.0,
+    "bathroom": 80.0,
+    "corridor": 110.0,
+    "entrance_foyer": 90.0,
+    "pooja_room": 60.0,
+    "balcony": 110.0,
+    "veranda": 160.0,
+    "staircase": 110.0,
+    "study": 160.0,
+    "home_office": 180.0,
+    "utility": 80.0,
     "store_room": 70.0,
+    "garage": 260.0,
 }
 
+# How eagerly a room should absorb leftover floor area. Living space wants it;
+# a toilet emphatically does not.
 ROOM_SURPLUS_WEIGHT: dict[str, float] = {
-    "hall": 3.0,
-    "hallway": 3.0,
     "living_room": 3.0,
+    "dining_room": 2.0,
+    "master_bedroom": 2.0,
+    "corridor": 0.4,
+    "balcony": 1.2,
     "bedroom": 1.5,
     "kitchen": 1.0,
     "toilet": 0.2,
-    "store": 0.2,
+    "bathroom": 0.2,
+    "pooja_room": 0.3,
     "store_room": 0.2,
 }
 
@@ -143,6 +202,71 @@ def _extract_plot_dimensions(requirement_spec: dict[str, Any]) -> tuple[float, f
         raise ValueError("requirement_spec.plot.width_ft and depth_ft are required")
 
     return float(width_ft), float(depth_ft)
+
+
+def plot_cutouts_ft(requirement_spec: dict[str, Any]) -> list[tuple[float, float, float, float]]:
+    """Rectangles of the plot that are not the client's to build on, in feet.
+
+    A non-rectangular plot is modelled as its bounding rectangle minus one or
+    more cutouts -- the notch of an L, the corner another owner holds. The spec
+    has carried ``plot.l_shape_cutout`` since the parser was written and nothing
+    read it, so ``shape: l_shape`` produced a plan spread across the whole
+    bounding box, including the part of it that belongs to someone else.
+
+    Accepts a single mapping or a list of them, and ignores a cutout that is
+    empty or inverted rather than raising: a zero-area notch is a no-op, and
+    failing the whole generation over one would be a poor trade.
+    """
+    plot = requirement_spec.get("plot") or {}
+    raw = plot.get("l_shape_cutout") or plot.get("cutouts") or []
+    entries = [raw] if isinstance(raw, dict) else list(raw) if isinstance(raw, list) else []
+
+    cutouts: list[tuple[float, float, float, float]] = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        try:
+            x0 = float(entry["x_min_ft"])
+            y0 = float(entry["y_min_ft"])
+            x1 = float(entry["x_max_ft"])
+            y1 = float(entry["y_max_ft"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if x1 > x0 and y1 > y0:
+            cutouts.append((x0, y0, x1, y1))
+    return cutouts
+
+
+def _add_cutout_obstacles(
+    model: cp_model.CpModel,
+    requirement_spec: dict[str, Any],
+    resolution_ft: float,
+) -> tuple[list[cp_model.IntervalVar], list[cp_model.IntervalVar]]:
+    """Fixed intervals standing in for the parts of the plot we may not use.
+
+    Handing them to the same ``AddNoOverlap2D`` the rooms go through is the
+    whole implementation: an obstacle is just a rectangle nothing may intersect,
+    which is exactly what non-overlap already means.
+    """
+    x_intervals: list[cp_model.IntervalVar] = []
+    y_intervals: list[cp_model.IntervalVar] = []
+    for index, (x0, y0, x1, y1) in enumerate(plot_cutouts_ft(requirement_spec)):
+        start_x = ft_to_units(x0, resolution_ft)
+        start_y = ft_to_units(y0, resolution_ft)
+        size_x = max(1, ft_to_units(x1, resolution_ft) - start_x)
+        size_y = max(1, ft_to_units(y1, resolution_ft) - start_y)
+        x_intervals.append(
+            model.NewFixedSizeIntervalVar(start_x, size_x, f"cutout_x_{index}")
+        )
+        y_intervals.append(
+            model.NewFixedSizeIntervalVar(start_y, size_y, f"cutout_y_{index}")
+        )
+    return x_intervals, y_intervals
+
+
+def _cutout_area_sqft(requirement_spec: dict[str, Any]) -> float:
+    """Total cutout area. Overlapping cutouts are not deduplicated."""
+    return sum((x1 - x0) * (y1 - y0) for x0, y0, x1, y1 in plot_cutouts_ft(requirement_spec))
 
 
 def _expand_room_requests(requirement_spec: dict[str, Any]) -> list[dict[str, Any]]:
@@ -263,7 +387,22 @@ def _room_target_sqft(room_data: dict[str, Any]) -> float:
     return ROOM_TARGET_DEFAULTS.get(room_type, 100.0)
 
 
+#: How far past an explicitly requested area a room may still grow.
+#:
+#: Spare floor area should get used rather than left unbuilt, which is what the
+#: surplus reward in ``negotiate_room_sizes`` is for. But that reward outweighs
+#: the target-deviation penalty, so every room inflated to its room-type ceiling
+#: whenever there was room -- a client who asked for a 40 sq ft toilet got 58.
+#: A stated figure is information; a type default is not, so a stated one binds
+#: much more tightly.
+EXPLICIT_TARGET_HEADROOM = 1.25
+
+
 def _room_max_sqft(room_data: dict[str, Any]) -> float:
+    """The largest this room may grow to, in square feet."""
+    requested = room_data.get("target_area_sqft")
+    if requested is not None:
+        return float(requested) * EXPLICIT_TARGET_HEADROOM
     room_type = _normalize_room_type(str(room_data.get("room_type", "")))
     return ROOM_MAX_DEFAULTS.get(room_type, 260.0)
 
@@ -581,8 +720,9 @@ def build_combined_objective(
     area_weight: int = AREA_WEIGHT,
     vaastu_weight: int = VAASTU_WEIGHT,
     adjacency_weight: int = ADJACENCY_WEIGHT,
+    void_var: cp_model.IntVar | None = None,
 ) -> ObjectiveTerms:
-    """Combine area, Vaastu, and adjacency soft terms into one objective."""
+    """Combine area, Vaastu, adjacency and void soft terms into one objective."""
 
     knowledge_base = vaastu_kb if vaastu_kb is not None else get_vaastu_kb()
     plot_width_units, plot_depth_units = _infer_plot_units(room_vars)
@@ -636,7 +776,13 @@ def build_combined_objective(
     vaastu_cost = sum(vaastu_penalty_terms) if vaastu_penalty_terms else 0
     adjacency_bonus = sum(adjacency_bonus_terms) if adjacency_bonus_terms else 0
 
-    model.Minimize(area_weight * area_cost + vaastu_weight * vaastu_cost - adjacency_weight * adjacency_bonus)
+    void_cost = VOID_WEIGHT * void_var if void_var is not None else 0
+    model.Minimize(
+        area_weight * area_cost
+        + vaastu_weight * vaastu_cost
+        + void_cost
+        - adjacency_weight * adjacency_bonus
+    )
 
     objective_terms.vaastu_penalty_expr = vaastu_cost
     objective_terms.adjacency_bonus_expr = adjacency_bonus
@@ -658,11 +804,27 @@ def add_minimum_size_constraints(
         room_type = str(vars_for_room["room_type"])
         resolved = _resolve_room_rule(standards_kb, room_type, city)
 
-        min_width_m = float(resolved.value("min_width_m"))
-        min_area_sqm = float(resolved.value("min_area_sqm"))
-
-        min_width_ft = min_width_m * 3.28084
-        min_area_ft2 = min_area_sqm * SQFT_PER_SQM
+        if getattr(resolved, "is_not_applicable", False):
+            # The code prescribes nothing for this space -- a pooja niche, a
+            # water tank. That is an answer, not a gap, so there is no statutory
+            # minimum to read. But "no requirement" is not "no size": with no
+            # floor at all the area objective collapses the room to a sliver,
+            # because a smaller room is always cheaper. So the floor comes from
+            # the separate, explicitly non-statutory functional table, and is
+            # recorded as such for the report.
+            functional = functional_minimum(room_type)
+            if functional is None:
+                vars_for_room["min_width_units"] = 0
+                vars_for_room["min_area_units"] = 0
+                vars_for_room["min_size_basis"] = "unconstrained"
+                continue
+            min_width_ft = functional.min_width_ft
+            min_area_ft2 = functional.min_area_sqft
+            vars_for_room["min_size_basis"] = "functional_non_statutory"
+        else:
+            min_width_ft = float(resolved.value("min_width_m")) * 3.28084
+            min_area_ft2 = float(resolved.value("min_area_sqm")) * SQFT_PER_SQM
+            vars_for_room["min_size_basis"] = "statutory"
 
         min_width_units = ft_to_units(min_width_ft, resolution_ft)
         min_area_units = _ft2_to_cell_area_units(min_area_ft2, resolution_ft)
@@ -679,6 +841,408 @@ def add_minimum_size_constraints(
 
         vars_for_room["min_width_units"] = min_width_units
         vars_for_room["min_area_units"] = min_area_units
+
+
+@dataclass(frozen=True)
+class QualityTier:
+    """One rung of the ladder the solver walks down when a brief is tight.
+
+    The three architectural constraints -- setback envelope, room proportion,
+    footprint compactness -- are what make a generated plan buildable rather
+    than merely non-overlapping. But applied all at once to a small plot with an
+    ambitious brief they can be jointly unsatisfiable, and an INFEASIBLE with no
+    drawing helps nobody.
+
+    So they come off in a deliberate order, worst-consequence-last: void
+    tolerance first (a gap is ugly, not illegal), then the setback envelope
+    (which is a compliance matter and gets said out loud), and proportion last,
+    because a 1-foot-wide bedroom is not a compromise, it is a wrong answer.
+    Whichever rung produced the drawing travels out on the candidate, so the
+    report can state what was given up rather than presenting a relaxed plan as
+    a clean one.
+    """
+
+    name: str
+    max_void_fraction: float | None
+    enforce_envelope: bool
+    enforce_proportion: bool
+    note: str
+    #: Front door on an entry-capable room, balconies on an outside wall.
+    #: Cheap to satisfy on a normal plot, and the first thing worth dropping
+    #: when a plot is too tight to satisfy everything.
+    enforce_habitability: bool = True
+
+
+QUALITY_TIERS: tuple[QualityTier, ...] = (
+    QualityTier(
+        name="full",
+        max_void_fraction=0.04,
+        enforce_envelope=True,
+        enforce_proportion=True,
+        note="Setbacks held, room proportions held, footprint essentially solid.",
+    ),
+    QualityTier(
+        name="relaxed_compactness",
+        max_void_fraction=0.15,
+        enforce_envelope=True,
+        enforce_proportion=True,
+        note=(
+            "Setbacks and room proportions held, but the plan leaves some "
+            "unbuilt pockets inside its own footprint. Worth a look at whether "
+            "a room can grow into them or the footprint can shrink."
+        ),
+    ),
+    QualityTier(
+        name="open_footprint",
+        max_void_fraction=None,
+        enforce_envelope=True,
+        enforce_proportion=True,
+        note=(
+            "Setbacks and room proportions held; no compactness requirement was "
+            "applied, so rooms may sit apart within the buildable area."
+        ),
+    ),
+    QualityTier(
+        name="relaxed_habitability",
+        max_void_fraction=None,
+        enforce_envelope=True,
+        enforce_proportion=True,
+        enforce_habitability=False,
+        note=(
+            "Setbacks and room proportions held, but the plan could not put an "
+            "entry-capable room on the front edge, or could not give every "
+            "balcony an outside wall. Check the entrance and any balcony "
+            "against what the drawing actually shows before going further."
+        ),
+    ),
+    QualityTier(
+        name="setbacks_released",
+        max_void_fraction=None,
+        enforce_envelope=False,
+        enforce_proportion=True,
+        note=(
+            "NO SETBACK COMPLIANCE. The brief does not fit inside the setbacks "
+            "this plot's rules require, so the plan was drawn to the plot line. "
+            "It cannot be submitted for sanction as drawn -- either the room "
+            "programme has to come down or the setbacks have to be checked "
+            "against the actual local regulations."
+        ),
+    ),
+    QualityTier(
+        name="last_resort",
+        max_void_fraction=None,
+        enforce_envelope=False,
+        enforce_proportion=False,
+        note=(
+            "NO SETBACK COMPLIANCE AND NO PROPORTION CONTROL. This is a "
+            "feasibility sketch showing that the areas fit on the plot, nothing "
+            "more. Rooms may be unusably narrow. Do not build from it."
+        ),
+    ),
+)
+
+
+#: Weight on leftover area inside the footprint. Deliberately heavy: a void is
+#: cheap for the area objective to create and expensive for a client to
+#: discover, so the objective has to want to close it, not merely tolerate it.
+VOID_WEIGHT = 40
+
+#: Never give a quality tier less than this, however little budget is left. A
+#: tier handed 20 milliseconds returns UNKNOWN on any real model, which reads as
+#: "no layout exists" rather than "we did not look".
+_MIN_TIER_SECONDS = 0.75
+
+#: Fraction of the remaining budget each quality tier may spend. The last rung
+#: takes whatever is left, since there is nothing after it to save for.
+_TIER_BUDGET_SHARE = 0.5
+
+#: Fraction of a tier's time the first solve gets. The rest is for the
+#: alternatives the ranking compares against, which are worth having and not
+#: worth starving the answer for.
+_FIRST_SOLVE_SHARE = 0.6
+
+
+#: Widest permitted width:depth ratio, per room type, either way round.
+#:
+#: Without this the area objective is free to satisfy "toilet >= 19.4 sqft" with
+#: a strip 19'6" long and 1'0" wide, which scores perfectly and cannot be built.
+#: A room's *minimum* dimension is a code question; its *proportion* is not --
+#: no code forbids a 1-foot-wide bedroom, it simply is not a bedroom. So the
+#: bound lives here in the solver as a habitability rule, not in the standards
+#: KB where it would be pretending to a legal basis it does not have.
+ASPECT_RATIO_LIMIT: dict[str, float] = {
+    "corridor": 6.0,
+    "balcony": 5.0,
+    "veranda": 4.0,
+    "utility": 3.0,
+    "store_room": 2.5,
+    "staircase": 3.0,
+    "toilet": 2.2,
+    "bathroom": 2.2,
+    "pooja_room": 2.0,
+}
+DEFAULT_ASPECT_RATIO_LIMIT = 2.0
+
+#: Absolute floor on either dimension of any enclosed space, in feet. A door is
+#: 2'6" wide; a room narrower than that cannot be entered.
+ABSOLUTE_MIN_DIMENSION_FT = 2.5
+
+#: How much wall two rooms must share before the solver calls them connected.
+#:
+#: This used to be one grid cell -- six inches. Non-overlap plus "touches
+#: something" was satisfied by a six-inch nick of shared wall, which reads as a
+#: connected plan to the constraint and is a solid wall to a person. The opening
+#: pass, which needs a real 2'6" leaf plus its jambs, then found nowhere to hang
+#: a door and reported half the rooms unreachable -- correctly, and far too late
+#: to do anything about it. Connectivity has to mean door-width connectivity at
+#: the point the geometry is decided.
+MIN_CONNECTING_WALL_FT = 3.0
+
+
+def _aspect_limit(room_type: str) -> float:
+    return ASPECT_RATIO_LIMIT.get(_normalize_room_type(room_type), DEFAULT_ASPECT_RATIO_LIMIT)
+
+
+def add_proportion_constraints(
+    model: cp_model.CpModel,
+    room_vars: dict[str, dict[str, Any]],
+    requirement_spec: dict[str, Any],
+) -> None:
+    """Keep every room a shape a person can use.
+
+    Two rules, both absent before and both load-bearing:
+
+    * the minimum clear dimension applies to **both** axes, not just width. The
+      standards KB states one ``min_width_m`` per room and the solver was
+      applying it to ``width`` alone, so depth was free to collapse.
+    * width and depth stay within :data:`ASPECT_RATIO_LIMIT` of one another, so
+      a room cannot meet its area target as a corridor-shaped slot.
+    """
+    if not room_vars:
+        return
+
+    resolution_ft = _infer_resolution_ft(requirement_spec, room_vars)
+    absolute_min_units = max(1, ft_to_units(ABSOLUTE_MIN_DIMENSION_FT, resolution_ft))
+
+    for room_id, vars_for_room in room_vars.items():
+        width_var = vars_for_room["width"]
+        height_var = vars_for_room["height"]
+        if not isinstance(width_var, cp_model.IntVar) or not isinstance(height_var, cp_model.IntVar):
+            raise ValueError(f"Room variables for {room_id} must be IntVar")
+
+        min_units = max(absolute_min_units, int(vars_for_room.get("min_width_units", 0)))
+        model.Add(width_var >= min_units)
+        model.Add(height_var >= min_units)
+
+        # Scale the ratio to integers so the constraint stays linear: for a
+        # limit of 2.5, `2 * width <= 5 * height` and its mirror.
+        limit = _aspect_limit(str(vars_for_room["room_type"]))
+        numerator = int(round(limit * 2))
+        model.Add(2 * width_var <= numerator * height_var)
+        model.Add(2 * height_var <= numerator * width_var)
+
+        vars_for_room["aspect_limit"] = limit
+        vars_for_room["min_dimension_units"] = min_units
+
+
+def add_envelope_constraints(
+    model: cp_model.CpModel,
+    room_vars: dict[str, dict[str, Any]],
+    requirement_spec: dict[str, Any],
+    envelope: Any,
+) -> None:
+    """Confine every room to the buildable envelope rather than the plot.
+
+    The difference between the two is the front yard, the rear open space and
+    the side clearance -- the part of the plot a plan may not occupy. Drawing to
+    the plot line is the single most common reason a generated layout is
+    unusable, and it is invisible on screen because the drawing still looks like
+    a house.
+    """
+    if not room_vars or envelope is None:
+        return
+
+    resolution_ft = _infer_resolution_ft(requirement_spec, room_vars)
+    x0 = ft_to_units(envelope.x0_ft, resolution_ft)
+    y0 = ft_to_units(envelope.y0_ft, resolution_ft)
+    x1 = ft_to_units(envelope.x1_ft, resolution_ft)
+    y1 = ft_to_units(envelope.y1_ft, resolution_ft)
+
+    for vars_for_room in room_vars.values():
+        model.Add(vars_for_room["x"] >= x0)
+        model.Add(vars_for_room["y"] >= y0)
+        model.Add(vars_for_room["x_end"] <= x1)
+        model.Add(vars_for_room["y_end"] <= y1)
+        vars_for_room["_envelope_units"] = (x0, y0, x1, y1)
+
+
+def add_compactness_constraints(
+    model: cp_model.CpModel,
+    room_vars: dict[str, dict[str, Any]],
+    requirement_spec: dict[str, Any],
+    envelope: Any,
+    *,
+    max_void_fraction: float,
+) -> cp_model.IntVar | None:
+    """Make the built rooms tile a contiguous footprint instead of scattering.
+
+    Non-overlap alone says nothing about *gaps*. The solver was free to leave
+    six-foot voids between rooms inside the envelope -- unreachable, unroofed,
+    un-drawable slivers that are not courtyards and not rooms. This bounds the
+    footprint the rooms collectively occupy (its own rectangle, a decision
+    variable inside the envelope) and requires the rooms to fill all but
+    ``max_void_fraction`` of it.
+
+    Returns the void variable so the objective can also push it toward zero;
+    ``None`` when there is nothing to constrain.
+    """
+    if not room_vars:
+        return None
+
+    resolution_ft = _infer_resolution_ft(requirement_spec, room_vars)
+    ex0, ey0, ex1, ey1 = (
+        ft_to_units(envelope.x0_ft, resolution_ft),
+        ft_to_units(envelope.y0_ft, resolution_ft),
+        ft_to_units(envelope.x1_ft, resolution_ft),
+        ft_to_units(envelope.y1_ft, resolution_ft),
+    )
+    env_w = max(1, ex1 - ex0)
+    env_h = max(1, ey1 - ey0)
+
+    fx0 = model.NewIntVar(ex0, ex1, "footprint_x0")
+    fy0 = model.NewIntVar(ey0, ey1, "footprint_y0")
+    fx1 = model.NewIntVar(ex0, ex1, "footprint_x1")
+    fy1 = model.NewIntVar(ey0, ey1, "footprint_y1")
+    fw = model.NewIntVar(1, env_w, "footprint_w")
+    fh = model.NewIntVar(1, env_h, "footprint_h")
+    model.Add(fw == fx1 - fx0)
+    model.Add(fh == fy1 - fy0)
+
+    # The footprint is exactly the bounding box of the rooms: every room inside
+    # it, and each of its four sides touching at least one room. Without the
+    # second half the solver would inflate the box to whatever makes the void
+    # ratio easiest and the constraint would mean nothing.
+    for vars_for_room in room_vars.values():
+        model.Add(vars_for_room["x"] >= fx0)
+        model.Add(vars_for_room["y"] >= fy0)
+        model.Add(vars_for_room["x_end"] <= fx1)
+        model.Add(vars_for_room["y_end"] <= fy1)
+
+    model.AddMinEquality(fx0, [vars_for_room["x"] for vars_for_room in room_vars.values()])
+    model.AddMinEquality(fy0, [vars_for_room["y"] for vars_for_room in room_vars.values()])
+    model.AddMaxEquality(fx1, [vars_for_room["x_end"] for vars_for_room in room_vars.values()])
+    model.AddMaxEquality(fy1, [vars_for_room["y_end"] for vars_for_room in room_vars.values()])
+
+    footprint_area = model.NewIntVar(1, env_w * env_h, "footprint_area")
+    model.AddMultiplicationEquality(footprint_area, [fw, fh])
+
+    built_area = sum(
+        _get_or_create_area_var(model, room_id, vars_for_room)
+        for room_id, vars_for_room in room_vars.items()
+    )
+
+    void = model.NewIntVar(0, env_w * env_h, "footprint_void")
+    # A cutout inside the bounding box is unbuildable, not wasted: counting it
+    # as void would make any L-shaped plot fail the compactness bound outright.
+    cutout_units = _ft2_to_cell_area_units(
+        _cutout_area_sqft(requirement_spec), resolution_ft
+    )
+    model.Add(void == footprint_area - built_area - cutout_units)
+
+    # void <= fraction * footprint_area, kept integral by scaling both sides.
+    scale = 1000
+    model.Add(scale * void <= int(round(max_void_fraction * scale)) * footprint_area)
+
+    return void
+
+
+#: Spaces a house may legitimately be entered through. A brief that names none
+#: of them still gets a front door, but it goes on whichever of these the plan
+#: does contain -- never on a bedroom.
+ENTRY_CAPABLE = ("entrance_foyer", "veranda", "living_room", "corridor", "dining_room")
+
+#: Spaces that are meaningless without open air on at least one side.
+NEEDS_OUTSIDE_WALL = ("balcony", "veranda")
+
+#: Rooms a space may legitimately be entered through instead of off circulation.
+#: An attached bath opening off its bedroom is the point of an attached bath,
+#: not a compromise, and forcing every wet room onto the corridor is what makes
+#: a small plan impossible to lay out.
+ENTERED_THROUGH: dict[str, frozenset[str]] = {
+    "toilet": frozenset({"master_bedroom", "bedroom", "children_bedroom", "guest_bedroom"}),
+    "bathroom": frozenset({"master_bedroom", "bedroom", "children_bedroom", "guest_bedroom"}),
+    "kitchen": frozenset({"dining_room", "living_room"}),
+    "dining_room": frozenset({"living_room", "kitchen"}),
+    "utility": frozenset({"kitchen"}),
+    "store_room": frozenset({"kitchen", "utility"}),
+    "balcony": frozenset({"living_room", "master_bedroom", "bedroom", "dining_room"}),
+    "pooja_room": frozenset({"living_room"}),
+}
+
+
+def add_habitability_constraints(
+    model: cp_model.CpModel,
+    room_vars: dict[str, dict[str, Any]],
+    requirement_spec: dict[str, Any],
+    envelope: Any,
+) -> None:
+    """Two rules that are obvious to a person and invisible to a solver.
+
+    **You enter a house through a room you can be seen in.** Nothing in the
+    objective cared which room reached the road, so the front door landed
+    wherever the opening pass could find frontage -- in practice, on the master
+    bedroom. Requiring some entry-capable space to reach the front edge fixes it
+    at the point where it is a geometry decision, rather than leaving the
+    opening pass to make the best of a plan that has already gone wrong.
+
+    **A balcony needs outside.** A balcony ringed by other rooms is a cupboard.
+    Non-overlap has no opinion about this, so the constraint says it: these
+    spaces put at least one side on the boundary of the buildable area.
+
+    Both are skipped when no envelope was resolved -- there is no "front edge"
+    to speak of without one, and inventing one would be worse than the gap.
+    """
+    if not room_vars or envelope is None:
+        return
+
+    resolution_ft = _infer_resolution_ft(requirement_spec, room_vars)
+    x0 = ft_to_units(envelope.x0_ft, resolution_ft)
+    y0 = ft_to_units(envelope.y0_ft, resolution_ft)
+    x1 = ft_to_units(envelope.x1_ft, resolution_ft)
+    y1 = ft_to_units(envelope.y1_ft, resolution_ft)
+
+    facing = str((requirement_spec.get("plot") or {}).get("facing_direction") or "N").upper()
+    front_edges = {
+        "N": ("N",), "S": ("S",), "E": ("E",), "W": ("W",),
+        "NE": ("N", "E"), "NW": ("N", "W"), "SE": ("S", "E"), "SW": ("S", "W"),
+    }.get(facing, ("N",))
+
+    def _on_edge(vars_for_room: dict[str, Any], edge: str, key: str) -> cp_model.IntVar:
+        flag = model.NewBoolVar(f"on_{edge}_{key}")
+        target, variable = {
+            "N": (y1, vars_for_room["y_end"]),
+            "S": (y0, vars_for_room["y"]),
+            "E": (x1, vars_for_room["x_end"]),
+            "W": (x0, vars_for_room["x"]),
+        }[edge]
+        model.Add(variable == target).OnlyEnforceIf(flag)
+        model.Add(variable != target).OnlyEnforceIf(flag.Not())
+        return flag
+
+    entry_flags: list[cp_model.IntVar] = []
+    for room_id, vars_for_room in room_vars.items():
+        room_type = _normalize_room_type(str(vars_for_room["room_type"]))
+
+        if room_type in ENTRY_CAPABLE:
+            entry_flags.extend(_on_edge(vars_for_room, edge, f"entry_{room_id}") for edge in front_edges)
+
+        if room_type in NEEDS_OUTSIDE_WALL:
+            model.AddBoolOr(
+                [_on_edge(vars_for_room, edge, f"air_{room_id}") for edge in ("N", "S", "E", "W")]
+            )
+
+    if entry_flags:
+        model.AddBoolOr(entry_flags)
 
 
 def add_structural_sanity_constraints(
@@ -750,19 +1314,33 @@ def _add_edge_adjacency_constraint(
         max_x = max(_var_upper_bound(x_a), _var_upper_bound(x_b))
         max_y = max(_var_upper_bound(y_a), _var_upper_bound(y_b))
 
+    # Projection overlap, clamped at zero.
+    #
+    # The clamp is the whole point. ``end - start`` is *negative* for two rooms
+    # that do not overlap on this axis, so binding it with ``==`` to a variable
+    # declared over [0, max] does not compute an overlap of zero -- it asserts
+    # ``end >= start``, i.e. that the two projections touch. Applied to every
+    # pair, on both axes, that silently demands a mutual-contact clique the
+    # non-overlap constraint cannot satisfy, and the whole model comes back
+    # INFEASIBLE for any brief with more than a couple of rooms. So the
+    # difference gets its own signed variable and the length is max(diff, 0).
     y_overlap_start = model.NewIntVar(0, max_y, f"y_ov_start_{key}")
     y_overlap_end = model.NewIntVar(0, max_y, f"y_ov_end_{key}")
+    y_overlap_diff = model.NewIntVar(-max_y, max_y, f"y_ov_diff_{key}")
     y_overlap_len = model.NewIntVar(0, max_y, f"y_ov_len_{key}")
     model.AddMaxEquality(y_overlap_start, [y_a, y_b])
     model.AddMinEquality(y_overlap_end, [y_end_a, y_end_b])
-    model.Add(y_overlap_len == y_overlap_end - y_overlap_start)
+    model.Add(y_overlap_diff == y_overlap_end - y_overlap_start)
+    model.AddMaxEquality(y_overlap_len, [y_overlap_diff, 0])
 
     x_overlap_start = model.NewIntVar(0, max_x, f"x_ov_start_{key}")
     x_overlap_end = model.NewIntVar(0, max_x, f"x_ov_end_{key}")
+    x_overlap_diff = model.NewIntVar(-max_x, max_x, f"x_ov_diff_{key}")
     x_overlap_len = model.NewIntVar(0, max_x, f"x_ov_len_{key}")
     model.AddMaxEquality(x_overlap_start, [x_a, x_b])
     model.AddMinEquality(x_overlap_end, [x_end_a, x_end_b])
-    model.Add(x_overlap_len == x_overlap_end - x_overlap_start)
+    model.Add(x_overlap_diff == x_overlap_end - x_overlap_start)
+    model.AddMaxEquality(x_overlap_len, [x_overlap_diff, 0])
 
     a_east_b_west = model.NewBoolVar(f"a_east_b_west_{key}")
     a_west_b_east = model.NewBoolVar(f"a_west_b_east_{key}")
@@ -810,7 +1388,7 @@ def _add_implicit_hallway(
     plot_width_units = _var_upper_bound(sample_x)
     plot_depth_units = _var_upper_bound(sample_y)
 
-    hallway_room_id = "hallway_implicit_0"
+    hallway_room_id = "corridor_implicit_0"
     x = model.NewIntVar(0, plot_width_units, f"x_{hallway_room_id}")
     y = model.NewIntVar(0, plot_depth_units, f"y_{hallway_room_id}")
     width = model.NewIntVar(0, plot_width_units, f"width_{hallway_room_id}")
@@ -835,7 +1413,7 @@ def _add_implicit_hallway(
     y_interval = model.NewIntervalVar(y, height, y_end, f"y_interval_{hallway_room_id}")
 
     room_vars[hallway_room_id] = {
-        "room_type": "hallway",
+        "room_type": "corridor",
         "priority": "nice_to_have",
         "x": x,
         "y": y,
@@ -855,52 +1433,97 @@ def _add_implicit_hallway(
     return hallway_room_id
 
 
+def ensure_circulation_space(
+    model: cp_model.CpModel,
+    room_vars: dict[str, dict[str, Any]],
+    requirement_spec: dict[str, Any],
+) -> list[str]:
+    """Ids of the circulation spaces, adding an implicit one if the brief has none.
+
+    Idempotent, and separated from :func:`add_circulation_constraints` so it can
+    be called *before* :func:`add_minimum_size_constraints`. Order matters here:
+    the implicit space is a ``corridor``, a room type the standards knowledge
+    base has a minimum for, and if it is created after the minimum-size pass it
+    silently keeps the hardcoded ``DEFAULT_IMPLICIT_HALL_*`` figures instead --
+    a corridor narrower than the code allows, in a plan that reports as
+    compliant because nothing ever checked it.
+    """
+    existing = [
+        room_id
+        for room_id, vars_for_room in room_vars.items()
+        if str(vars_for_room.get("room_type", "")).lower() in HALL_ROOM_TYPES
+    ]
+    if existing:
+        return existing
+    return [_add_implicit_hallway(model, room_vars, requirement_spec)]
+
+
 def add_circulation_constraints(
     model: cp_model.CpModel,
     room_vars: dict[str, dict[str, Any]],
     requirement_spec: dict[str, Any],
 ) -> None:
-    """Ensure every room has edge-accessible circulation adjacency."""
+    """Every room opens onto circulation, or onto the room it is entered through.
+
+    "Edge-accessible" used to mean *touching any other room at all*, because the
+    target set was seeded with the circulation spaces and the preferred
+    neighbours and then had every room in the plan added to it -- which made the
+    first two pointless. A chain of rooms holding hands satisfied that while the
+    corridor sat in a corner touching nothing, and the plan came out with a
+    circulation space no room could reach.
+
+    So the target set is now what it was always meant to be: circulation, plus
+    whatever the brief asked to be adjacent, plus the room a wet space is
+    conventionally entered through. And the circulation spaces are constrained
+    too, rather than skipped -- a corridor connected to nothing is the exact
+    failure this whole constraint exists to prevent.
+    """
 
     if not room_vars:
         return
 
     resolution_ft = _infer_resolution_ft(requirement_spec, room_vars)
-    min_overlap_units = max(1, ft_to_units(resolution_ft, resolution_ft))
+    min_overlap_units = max(1, ft_to_units(MIN_CONNECTING_WALL_FT, resolution_ft))
 
-    hallway_ids = [
-        room_id
-        for room_id, vars_for_room in room_vars.items()
-        if str(vars_for_room.get("room_type", "")).lower() in HALL_ROOM_TYPES
-    ]
-    if not hallway_ids:
-        hallway_ids = [_add_implicit_hallway(model, room_vars, requirement_spec)]
+    hallway_ids = ensure_circulation_space(model, room_vars, requirement_spec)
 
     x_intervals = [vars_for_room["x_interval"] for vars_for_room in room_vars.values()]
     y_intervals = [vars_for_room["y_interval"] for vars_for_room in room_vars.values()]
+    cutout_x, cutout_y = _add_cutout_obstacles(model, requirement_spec, resolution_ft)
+    x_intervals.extend(cutout_x)
+    y_intervals.extend(cutout_y)
     model.AddNoOverlap2D(x_intervals, y_intervals)
 
     room_ids = list(room_vars.keys())
     for room_id in room_ids:
-        room_type = str(room_vars[room_id]["room_type"]).lower()
-        if room_type in HALL_ROOM_TYPES:
-            continue
+        room_type = _normalize_room_type(str(room_vars[room_id]["room_type"]))
 
-        adjacency_targets: set[str] = set(hallway_ids)
-        preferences = room_vars[room_id].get("adjacency_preferences", [])
-        if isinstance(preferences, list):
-            preferred_types = {str(item).lower() for item in preferences}
+        if room_type in HALL_ROOM_TYPES:
+            # A circulation space has to reach *something*; which room is not a
+            # design decision, so every other room is a legitimate target.
+            adjacency_targets = {other for other in room_ids if other != room_id}
+        else:
+            adjacency_targets = set(hallway_ids)
+
+            preferences = room_vars[room_id].get("adjacency_preferences", [])
+            wanted_types = (
+                {str(item).lower() for item in preferences}
+                if isinstance(preferences, list)
+                else set()
+            )
+            # A toilet or bath is normally entered from a bedroom rather than
+            # off the corridor, and a kitchen from the dining room. Allowing
+            # those keeps the constraint from forcing every wet room onto the
+            # passage, which is what makes small plans unbuildable.
+            wanted_types |= ENTERED_THROUGH.get(room_type, frozenset())
+
             for candidate_id, candidate_vars in room_vars.items():
                 if candidate_id == room_id:
                     continue
-                candidate_type = str(candidate_vars.get("room_type", "")).lower()
-                if candidate_type in preferred_types:
+                if _normalize_room_type(str(candidate_vars.get("room_type", ""))) in wanted_types:
                     adjacency_targets.add(candidate_id)
 
-        for candidate_id in room_ids:
-            if candidate_id != room_id:
-                adjacency_targets.add(candidate_id)
-
+        adjacency_targets.discard(room_id)
         adjacency_bools: list[cp_model.IntVar] = []
         for candidate_id in sorted(adjacency_targets):
             if candidate_id == room_id:
@@ -919,23 +1542,39 @@ def add_circulation_constraints(
         model.AddBoolOr(adjacency_bools)
 
 
-def compute_available_area(solver_input: SolverInput) -> int:
+def compute_available_area(solver_input: SolverInput, envelope: Any = None) -> int:
     """Estimate buildable area in grid units after circulation/wall overhead.
 
-    ``CIRCULATION_OVERHEAD_FRACTION`` is an explicit estimate to be tuned later,
-    once rendered wall-thickness and passage geometry (Phase 6) provide measured
-    overhead figures.
+    ``envelope`` is the rectangle setbacks leave available. Pass it whenever the
+    envelope is actually being enforced: measuring the room programme against
+    the *plot* while the geometry is confined to the *envelope* is how a brief
+    that cannot possibly fit gets past the area check and then fails as a bare
+    INFEASIBLE with no explanation of the shortfall. With the envelope supplied,
+    the same brief comes back with a report that names the missing square feet.
+
+    ``WALL_OVERHEAD_FRACTION`` is an explicit estimate of what wall thickness
+    takes out, to be tuned once the renderer's measured wall geometry can supply
+    a real figure.
     """
 
     if solver_input.grid_resolution_ft <= 0:
         raise ValueError("grid_resolution_ft must be > 0")
-    plot_width_ft, plot_depth_ft = _extract_plot_dimensions(solver_input.requirement_spec)
 
-    plot_width_units = ft_to_units(plot_width_ft, solver_input.grid_resolution_ft)
-    plot_depth_units = ft_to_units(plot_depth_ft, solver_input.grid_resolution_ft)
-    plot_area_units = plot_width_units * plot_depth_units
+    if envelope is not None:
+        width_ft, depth_ft = envelope.width_ft, envelope.depth_ft
+    else:
+        width_ft, depth_ft = _extract_plot_dimensions(solver_input.requirement_spec)
 
-    usable = int(math.floor(plot_area_units * (1.0 - CIRCULATION_OVERHEAD_FRACTION)))
+    width_units = ft_to_units(width_ft, solver_input.grid_resolution_ft)
+    depth_units = ft_to_units(depth_ft, solver_input.grid_resolution_ft)
+    area_units = width_units * depth_units
+
+    # Land inside the bounding rectangle that is not ours is not available area.
+    cutout_sqft = _cutout_area_sqft(solver_input.requirement_spec)
+    if cutout_sqft > 0:
+        area_units -= _ft2_to_cell_area_units(cutout_sqft, solver_input.grid_resolution_ft)
+
+    usable = int(math.floor(max(0, area_units) * (1.0 - WALL_OVERHEAD_FRACTION)))
     return max(0, usable)
 
 
@@ -1169,70 +1808,252 @@ def solve_top_candidates(
     )
 
     plot_width_ft, plot_depth_ft = _extract_plot_dimensions(requirement_spec)
-    model, room_vars = build_base_model(working_input)
+    envelope = _resolve_envelope_or_none(requirement_spec, standards_kb, plot_width_ft, plot_depth_ft)
 
-    add_minimum_size_constraints(model, room_vars, requirement_spec, standards_kb)
-    add_circulation_constraints(model, room_vars, requirement_spec)
+    facing = (requirement_spec.get("plot") or {}).get("facing_direction")
+    collected: list[LayoutCandidate] = []
+    last_report: dict[str, Any] | None = None
+    timed_out = False
 
-    available_area_units = compute_available_area(working_input)
-    objective_terms = negotiate_room_sizes(model, room_vars, requirement_spec, available_area_units)
-    if objective_terms.infeasibility_report is not None:
+    # ``max_solve_time_seconds`` is the budget for the whole call, not for each
+    # rung. Handing every tier the full figure turns a 30-second request into a
+    # possible two and a half minutes, and the caller has no way to see it
+    # coming.
+    #
+    # Each rung gets half of what is left, floored at ``_MIN_TIER_SECONDS``.
+    #
+    # Both obvious alternatives fail. An even split hands the strict tier a
+    # fifth of the budget -- it is much the most expensive to solve and the one
+    # whose answer we actually want, so it times out and the call falls through
+    # to a setbacks-released plan it never needed. Giving the strict tier
+    # everything bar a fixed reserve fails the other way: on a large brief it
+    # burns the whole budget failing, and the fallbacks get a fraction of a
+    # second each, so the call returns *nothing at all*.
+    #
+    # Halving splits the difference: the strict tier gets much the largest
+    # share, and every rung below still gets a usable one. Unused time rolls
+    # forward -- the remaining budget is recomputed each rung -- so a tier that
+    # proves itself infeasible in a moment hands nearly all of its share on.
+    deadline = monotonic() + float(max_solve_time_seconds)
+
+    for tier_index, tier in enumerate(QUALITY_TIERS):
+        wanted = max_candidates - len(collected)
+        if wanted <= 0:
+            break
+
+        remaining = deadline - monotonic()
+        if remaining <= _MIN_TIER_SECONDS:
+            timed_out = True
+            break
+        is_last = tier_index == len(QUALITY_TIERS) - 1
+        share = remaining if is_last else remaining * _TIER_BUDGET_SHARE
+        tier_budget = min(remaining, max(_MIN_TIER_SECONDS, share))
+
+        model, room_vars = build_base_model(working_input)
+
+        ensure_circulation_space(model, room_vars, requirement_spec)
+        add_minimum_size_constraints(model, room_vars, requirement_spec, standards_kb)
+        add_circulation_constraints(model, room_vars, requirement_spec)
+        if tier.enforce_proportion:
+            add_proportion_constraints(model, room_vars, requirement_spec)
+
+        tier_envelope = envelope if (envelope is not None and tier.enforce_envelope) else None
+        if tier_envelope is not None:
+            add_envelope_constraints(model, room_vars, requirement_spec, tier_envelope)
+            if tier.enforce_habitability:
+                add_habitability_constraints(model, room_vars, requirement_spec, tier_envelope)
+
+        available_area_units = compute_available_area(working_input, tier_envelope)
+        objective_terms = negotiate_room_sizes(
+            model, room_vars, requirement_spec, available_area_units
+        )
+        if objective_terms.infeasibility_report is not None:
+            # The programme does not fit in the area this tier allows. Unlike a
+            # geometric failure this one is arithmetic and certain -- but it is
+            # not final, because a later tier releases the setbacks and the plot
+            # really is bigger than the envelope. So it is recorded and the
+            # ladder continues; only a shortfall that survives the last tier is
+            # a genuine "this brief does not fit on this plot".
+            last_report = dict(objective_terms.infeasibility_report)
+            last_report["failed_at_quality_tier"] = tier.name
+            continue
+
+        void_var = None
+        if tier_envelope is not None and tier.max_void_fraction is not None:
+            void_var = add_compactness_constraints(
+                model,
+                room_vars,
+                requirement_spec,
+                tier_envelope,
+                max_void_fraction=tier.max_void_fraction,
+            )
+
+        build_combined_objective(
+            model,
+            room_vars,
+            requirement_spec,
+            objective_terms,
+            vaastu_kb=vaastu_kb,
+            area_weight=area_weight,
+            vaastu_weight=vaastu_weight,
+            adjacency_weight=adjacency_weight,
+            void_var=void_var,
+        )
+
+        found, exhausted = _solve_candidate_set(
+            model,
+            room_vars,
+            max_candidates=wanted,
+            tier_deadline=monotonic() + tier_budget,
+            plot_width_ft=plot_width_ft,
+            plot_depth_ft=plot_depth_ft,
+            resolution_ft=working_input.grid_resolution_ft,
+        )
+        timed_out = timed_out or not exhausted
+
+        for candidate in found:
+            candidate.quality_tier = tier.name
+            candidate.quality_note = tier.note
+            candidate.envelope = tier_envelope.as_dict() if tier_envelope is not None else None
+            # Openings are geometry over a layout that is already fixed, so they
+            # run here rather than inside the model: putting doors in CP-SAT
+            # would multiply the search space to decide something no part of the
+            # objective depends on.
+            opening_plan = place_openings(candidate, facing_direction=facing)
+            candidate.opening_issues = list(opening_plan.notes)
+            candidate.unreachable_rooms = list(opening_plan.unreachable_rooms)
+        collected.extend(found)
+
+        if not found:
+            last_report = {
+                "reason": "solver_timed_out" if timed_out else "solver_found_no_feasible_layout",
+                "failed_at_quality_tier": tier.name,
+                "detail": tier.note,
+            }
+
+    if not collected:
         return SolverResult(
             candidates=[],
             infeasible=True,
-            infeasibility_report=objective_terms.infeasibility_report,
+            infeasibility_report=last_report
+            or {"reason": "solver_found_no_feasible_layout"},
         )
 
-    build_combined_objective(
-        model,
-        room_vars,
-        requirement_spec,
-        objective_terms,
-        vaastu_kb=vaastu_kb,
-        area_weight=area_weight,
-        vaastu_weight=vaastu_weight,
-        adjacency_weight=adjacency_weight,
+    # Strictest tier first, then by objective within a tier. Objective values are
+    # not comparable across tiers -- a tier with the void term in its objective
+    # scores on a different scale from one without -- so tier rank has to lead,
+    # and it is also the ranking a client wants: a plan that holds its setbacks
+    # beats a better-scoring one that does not.
+    tier_rank_by_name = {tier.name: rank for rank, tier in enumerate(QUALITY_TIERS)}
+    collected.sort(
+        key=lambda item: (
+            tier_rank_by_name.get(item.quality_tier or "", len(QUALITY_TIERS)),
+            float(item.objective_score if item.objective_score is not None else 0.0),
+        )
     )
+    return SolverResult(candidates=collected, infeasible=False, infeasibility_report=None)
 
+
+def _resolve_envelope_or_none(
+    requirement_spec: dict[str, Any],
+    standards_kb: Any,
+    plot_width_ft: float,
+    plot_depth_ft: float,
+) -> Any:
+    """The buildable envelope, or ``None`` when the KB cannot supply setbacks.
+
+    ``None`` means "build to the plot line", which is what the solver did
+    unconditionally before envelopes existed. It is the wrong answer
+    architecturally, so it is reserved for the one case where there is no better
+    one -- a knowledge base with no setback band for this plot -- and the
+    resulting candidate carries no ``envelope`` for the report to draw, which is
+    how the omission stays visible instead of looking like a zero setback.
+    """
+    if not hasattr(standards_kb, "resolve_setback"):
+        return None
+    plot = requirement_spec.get("plot") or {}
+    try:
+        return resolve_envelope(
+            plot_width_ft=plot_width_ft,
+            plot_depth_ft=plot_depth_ft,
+            facing_direction=plot.get("facing_direction"),
+            standards_kb=standards_kb,
+            city=requirement_spec.get("city"),
+        )
+    except Exception:  # noqa: BLE001 - an unauthored setback band is not fatal here
+        return None
+
+
+def _solve_candidate_set(
+    model: cp_model.CpModel,
+    room_vars: dict[str, dict[str, Any]],
+    *,
+    max_candidates: int,
+    tier_deadline: float,
+    plot_width_ft: float,
+    plot_depth_ft: float,
+    resolution_ft: float,
+) -> tuple[list[LayoutCandidate], bool]:
+    """Solve repeatedly, forcing each solution away from the ones before it.
+
+    ``tier_deadline`` is a wall-clock instant covering *all* the solves this
+    call makes, not a per-solve limit. That distinction was worth a factor of
+    three: asking for three candidates ran three full-length solves, so a
+    40-second budget spent two minutes before the caller saw anything.
+
+    Returns the candidates and whether the search finished on its own terms. A
+    run that stopped because the time ran out is not the same answer as one that
+    stopped because no further distinct layout exists, and the caller has to be
+    able to tell them apart -- reporting a timeout as "no layout satisfies this
+    brief" sends the client off rewriting a brief that was fine.
+    """
     candidates: list[LayoutCandidate] = []
     prior_centroids2: list[dict[str, tuple[int, int]]] = []
+    exhausted = True
 
-    for _ in range(max_candidates):
+    for index in range(max_candidates):
+        remaining = tier_deadline - monotonic()
+        if remaining <= 0.05:
+            exhausted = False
+            break
+        # The first solution is the one that matters; the extras exist only to
+        # give the ranking something to choose between, and a brief with no
+        # second answer is a normal outcome. So the first solve takes most of
+        # the tier's time and the rest divide what it leaves -- rather than an
+        # even split, which would hand two thirds of an expensive tier to
+        # candidates nobody will see.
+        share = (
+            remaining * _FIRST_SOLVE_SHARE
+            if index == 0 and max_candidates > 1
+            else remaining / (max_candidates - index)
+        )
+        slice_seconds = max(0.05, min(remaining, share))
+
         _add_diversity_constraints(model, room_vars, prior_centroids2)
 
         solver = cp_model.CpSolver()
         solver.parameters.num_workers = 1
-        solver.parameters.max_time_in_seconds = float(max_solve_time_seconds)
+        solver.parameters.max_time_in_seconds = float(slice_seconds)
         status = solver.Solve(model)
 
         if status not in {cp_model.OPTIMAL, cp_model.FEASIBLE}:
+            exhausted = status == cp_model.INFEASIBLE
             break
 
-        objective_score = float(solver.ObjectiveValue())
-        optimality_proven = status == cp_model.OPTIMAL
-        candidate = _extract_solution_candidate(
-            solver,
-            room_vars,
-            plot_width_ft=plot_width_ft,
-            plot_depth_ft=plot_depth_ft,
-            resolution_ft=working_input.grid_resolution_ft,
-            objective_score=objective_score,
-            optimality_proven=optimality_proven,
+        candidates.append(
+            _extract_solution_candidate(
+                solver,
+                room_vars,
+                plot_width_ft=plot_width_ft,
+                plot_depth_ft=plot_depth_ft,
+                resolution_ft=resolution_ft,
+                objective_score=float(solver.ObjectiveValue()),
+                optimality_proven=status == cp_model.OPTIMAL,
+            )
         )
-        candidates.append(candidate)
         prior_centroids2.append(_capture_centroids2_solution(solver, model, room_vars))
 
-    if not candidates:
-        return SolverResult(
-            candidates=[],
-            infeasible=True,
-            infeasibility_report={
-                "reason": "solver_failed_to_find_feasible_layout",
-            },
-        )
-
-    candidates.sort(key=lambda item: float(item.objective_score if item.objective_score is not None else 0.0))
-    return SolverResult(candidates=candidates, infeasible=False, infeasibility_report=None)
+    return candidates, exhausted
 
 
 def solve_layout_with_negotiation(
@@ -1318,10 +2139,22 @@ def build_base_model(
             "x_interval": x_interval,
             "y_interval": y_interval,
             "adjacency_preferences": room_data.get("adjacency_preferences", []),
+            # Carried through from the request, not defaulted here.
+            # ``_expand_room_requests`` has read both off the brief and they were
+            # being dropped at this boundary, which quietly disabled two whole
+            # features: every room fell back to its room-type default area no
+            # matter what the client asked for, and every room read as
+            # "must_have", so nothing was ever compressed nice-to-have-first.
+            "target_area_sqft": room_data.get("target_area_sqft"),
+            "priority": room_data.get("priority", "must_have"),
             "_resolution_ft": resolution_ft,
             "_plot_width_units": plot_width_units,
             "_plot_depth_units": plot_depth_units,
         }
+
+    cutout_x, cutout_y = _add_cutout_obstacles(model, solver_input.requirement_spec, resolution_ft)
+    x_intervals.extend(cutout_x)
+    y_intervals.extend(cutout_y)
 
     if len(x_intervals) > 1 and len(y_intervals) > 1:
         model.AddNoOverlap2D(x_intervals, y_intervals)

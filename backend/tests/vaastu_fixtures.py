@@ -53,18 +53,49 @@ def room_rule(
     }
 
 
+TODO_SOURCE = "TODO -- awaiting expert input"
+
+
+def placeholder_rule(room_type: str) -> dict[str, Any]:
+    """An acknowledged gap: an entry that exists but carries no rule.
+
+    The loader's coherence check defines a placeholder as an entry whose
+    ``source`` starts with ``TODO`` and which holds no rule data at all, so both
+    halves have to be right or the KB refuses to load.
+    """
+    return {
+        "room_type": room_type,
+        "ideal_zones": [],
+        "acceptable_zones": [],
+        "forbidden_zones": [],
+        "weight": None,
+        "violation_severity": None,
+        "remedies": [],
+        "notes": None,
+        "source": TODO_SOURCE,
+        "last_verified": None,
+    }
+
+
 def build_vaastu_kb(
     root: Path,
     *,
     room_rules: list[dict[str, Any]],
     brahmasthan_forbidden_occupants: list[str] | None = None,
+    unauthored_room_types: list[str] | None = None,
 ) -> VaastuKnowledgeBase:
     """A loaded KB with ``room_rules`` applied over a copy of the real files.
 
     Each entry of ``room_rules`` replaces the matching ``room_type`` in
-    ``room_zones.yaml``; every other entry keeps whatever the seed file says,
-    which is usually an acknowledged placeholder -- useful, since that is what
-    an unscored room looks like in production.
+    ``room_zones.yaml``.
+
+    ``unauthored_room_types`` forces the named entries back to placeholders.
+    Tests that need an *unscorable* room have to say so explicitly: the seed
+    ``room_zones.yaml`` now authors every room type in the vocabulary, so
+    picking a room that "obviously has no rule" and relying on the seed file to
+    leave it blank is a test that silently changes meaning the day someone
+    authors that room -- which is exactly what happened to the ones that used
+    ``garage``.
     """
     if root.exists():
         shutil.rmtree(root)
@@ -73,7 +104,10 @@ def build_vaastu_kb(
     room_zones_path = root / "room_zones.yaml"
     document = yaml.safe_load(room_zones_path.read_text(encoding="utf-8"))
     by_type = {entry["room_type"]: index for index, entry in enumerate(document["rooms"])}
-    for rule in room_rules:
+
+    replacements = list(room_rules)
+    replacements += [placeholder_rule(name) for name in (unauthored_room_types or [])]
+    for rule in replacements:
         room_type = rule["room_type"]
         if room_type not in by_type:
             raise AssertionError(

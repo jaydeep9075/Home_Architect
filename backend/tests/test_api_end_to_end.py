@@ -1058,8 +1058,8 @@ _RECORDED_INFEASIBILITY: dict[str, Any] = {
             "target_area_sqft": 140.0
         },
         {
-            "room_id": "hallway_implicit_0",
-            "room_type": "hallway",
+            "room_id": "corridor_implicit_0",
+            "room_type": "corridor",
             "priority": "nice_to_have",
             "min_area_units": 0,
             "min_area_sqft": 0.0,

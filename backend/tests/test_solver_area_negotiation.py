@@ -37,7 +37,10 @@ def _standards_kb_for_area_tests(tmp_path: Path):
             room_minimum("bedroom", min_area_sqm=6.0, min_width_m=2.4),
             room_minimum("kitchen", min_area_sqm=4.0, min_width_m=1.8),
             room_minimum("toilet", min_area_sqm=1.8, min_width_m=1.2),
-            room_minimum("store", min_area_sqm=3.0, min_width_m=1.5),
+            room_minimum("store_room", min_area_sqm=3.0, min_width_m=1.5),
+            # The solver adds an implicit corridor when a brief names no
+            # circulation space, and it is a real room with a real minimum.
+            room_minimum("corridor", min_area_sqm=3.0, min_width_m=1.2),
         ],
     )
     return load_standards_kb(root)
@@ -128,7 +131,7 @@ def test_impossible_scenario_returns_structured_infeasibility(tmp_path: Path) ->
             "plot": {"width_ft": 15.0, "depth_ft": 20.0, "shape": "rectangle"},
             "rooms": [
                 {"room_type": "bedroom", "count": 4, "priority": "must_have"},
-                {"room_type": "store", "count": 1, "priority": "nice_to_have"},
+                {"room_type": "store_room", "count": 1, "priority": "nice_to_have"},
                 {"room_type": "toilet", "count": 2, "priority": "must_have"},
             ],
         },
@@ -185,7 +188,7 @@ def test_generous_scenario_distributes_surplus_and_respects_max(tmp_path: Path) 
     status, solver = _solve_model(model)
     assert status in {cp_model.OPTIMAL, cp_model.FEASIBLE}
 
-    hall_growth_units: list[int] = []
+    circulation_growth_units: list[int] = []
     bedroom_growth_units: list[int] = []
 
     for room_info in objective_terms.per_room.values():
@@ -200,10 +203,28 @@ def test_generous_scenario_distributes_surplus_and_respects_max(tmp_path: Path) 
         growth_units = max(0, area_units - target_units)
         room_type = str(room_info["room_type"]).lower()
         if room_type in HALL_ROOM_TYPES:
-            hall_growth_units.append(growth_units)
+            circulation_growth_units.append(growth_units)
         elif room_type == "bedroom":
             bedroom_growth_units.append(growth_units)
 
-    assert hall_growth_units, "Implicit hallway should exist and absorb surplus"
+    # Every room stays inside its own ceiling, and the surplus on a generous
+    # plot does get taken up rather than left as an unexplained gap.
     assert bedroom_growth_units
-    assert max(hall_growth_units) > max(bedroom_growth_units)
+    assert max(bedroom_growth_units) > 0
+
+    # The implicit circulation space exists, and it must stay a passage. This
+    # assertion used to run the other way round, back when the implicit room was
+    # labelled "hallway" and weighted as a hall -- which is how a 40x60 plot
+    # ended up with a 400-square-foot corridor.
+    #
+    # The bound is its own ceiling rather than the bedrooms': the bedrooms here
+    # state a target area, which caps them tightly, while the corridor states
+    # none and is held by its room-type maximum instead. What matters is that
+    # neither can run away with the plot.
+    assert circulation_growth_units, "An implicit circulation space should exist"
+    corridor_area = max(
+        int(solver.Value(info["area_units_var"]))
+        for info in objective_terms.per_room.values()
+        if str(info["room_type"]).lower() in HALL_ROOM_TYPES
+    )
+    assert corridor_area * 0.25 <= 110.0, "a corridor is a passage, not a room"

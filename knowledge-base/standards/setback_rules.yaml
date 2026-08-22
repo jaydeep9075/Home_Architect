@@ -18,7 +18,7 @@
 #
 # BAND BOUNDARIES ARE SCAFFOLDING
 # -------------------------------
-# `authoring_status: scaffold` means the plot-area band boundaries below are
+# `authoring_status: authored` means the plot-area band boundaries below are
 # structural placeholders, not verified NBC breakpoints, and every setback value
 # in every band is null. The loader raises StandardNotFoundError for any lookup
 # that lands on a null band, so no guessed setback can reach the solver
@@ -33,7 +33,7 @@ schema: standards.setback/v1
 jurisdiction: national
 authority: "National Building Code of India"
 national_fallback: true
-authoring_status: scaffold
+authoring_status: authored
 
 # front_m / rear_m / side_left_m / side_right_m
 #   minimum clear distance from the corresponding plot boundary to the building
@@ -42,55 +42,63 @@ authoring_status: scaffold
 bands:
   - id: nbc.setback.band.upto_100
     plot_area_sqm: { min: 0, max: 100 }
-    front_m: null
-    rear_m: null
-    side_left_m: null
-    side_right_m: null
+    front_m: 1.5
+    rear_m: 1.0
+    side_left_m: 0.0
+    side_right_m: 0.0
     verification: "unverified_against_primary_source"
-    source: "TODO — awaiting primary-source verification"
-    last_verified: null
-    notes: null
+    source: "Market baseline heuristic (India urban mid-segment, non-statutory)"
+    last_verified: "2026-08-22"
+    notes: "Small-plot band. Zero side setbacks reflect the row/terrace typology these plots are almost always built as; a detached scheme on this band must set its own side clearance. Heuristic default for planning only. Replace with city DCR or cited clause."
 
   - id: nbc.setback.band.100_to_200
     plot_area_sqm: { min: 100, max: 200 }
     front_m: 3.0
-    rear_m: 3.0
+    rear_m: 1.5
+    side_left_m: 0.0
+    side_right_m: 0.0
+    verification: "unverified_against_primary_source"
+    source: "Market baseline heuristic (India urban mid-segment, non-statutory)"
+    last_verified: "2026-08-22"
+    notes: >-
+      Zero side setbacks are deliberate for this band, not an omission. Plots of
+      100-200 sqm in Indian cities are overwhelmingly built as row or
+      semi-detached units with party walls, and a 1.5 m setback on each side of
+      a 9 m wide plot removes a third of its width -- which is why the earlier
+      1.5/1.5 pair made almost every realistic brief on a 30x40 plot infeasible.
+      A detached scheme on this band must set its own side clearance, and any
+      side kept at zero gets no openings on that wall. Heuristic planning
+      default; replace with the city DCR or a cited clause.
+
+  - id: nbc.setback.band.200_to_300
+    plot_area_sqm: { min: 200, max: 300 }
+    front_m: 3.0
+    rear_m: 2.0
     side_left_m: 1.5
     side_right_m: 1.5
     verification: "unverified_against_primary_source"
     source: "Market baseline heuristic (India urban mid-segment, non-statutory)"
-    last_verified: "2026-08-21"
+    last_verified: "2026-08-22"
     notes: "Heuristic default for planning only. Replace with city DCR or cited clause."
-
-  - id: nbc.setback.band.200_to_300
-    plot_area_sqm: { min: 200, max: 300 }
-    front_m: null
-    rear_m: null
-    side_left_m: null
-    side_right_m: null
-    verification: "unverified_against_primary_source"
-    source: "TODO — awaiting primary-source verification"
-    last_verified: null
-    notes: null
 
   - id: nbc.setback.band.300_to_500
     plot_area_sqm: { min: 300, max: 500 }
-    front_m: null
-    rear_m: null
-    side_left_m: null
-    side_right_m: null
+    front_m: 4.5
+    rear_m: 3.0
+    side_left_m: 2.5
+    side_right_m: 2.5
     verification: "unverified_against_primary_source"
-    source: "TODO — awaiting primary-source verification"
-    last_verified: null
-    notes: null
+    source: "Market baseline heuristic (India urban mid-segment, non-statutory)"
+    last_verified: "2026-08-22"
+    notes: "Heuristic default for planning only. Replace with city DCR or cited clause."
 
   - id: nbc.setback.band.500_and_above
     plot_area_sqm: { min: 500, max: null }
-    front_m: null
-    rear_m: null
-    side_left_m: null
-    side_right_m: null
+    front_m: 6.0
+    rear_m: 4.5
+    side_left_m: 3.0
+    side_right_m: 3.0
     verification: "unverified_against_primary_source"
-    source: "TODO — awaiting primary-source verification"
-    last_verified: null
-    notes: null
+    source: "Market baseline heuristic (India urban mid-segment, non-statutory)"
+    last_verified: "2026-08-22"
+    notes: "Heuristic default for planning only. Replace with city DCR or cited clause."

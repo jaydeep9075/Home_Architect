@@ -52,6 +52,10 @@ def _kb(tmp_path: Path) -> VaastuKnowledgeBase:
             ),
         ],
         brahmasthan_forbidden_occupants=["kitchen", "toilet"],
+        # These tests need a room the KB genuinely cannot score. The seed
+        # room_zones.yaml authors every room type, so the fixture has to reset
+        # this one to a placeholder rather than assume the file left it blank.
+        unauthored_room_types=["garage"],
     )
 
 

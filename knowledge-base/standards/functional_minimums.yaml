@@ -1,0 +1,64 @@
+# Functional planning minimums — for spaces the building code does NOT govern
+# schema: standards.functional_minimums/v1
+#
+# WHY THIS FILE EXISTS, AND WHAT IT IS NOT
+# ----------------------------------------
+# `room_minimums.yaml` carries statutory (or statutory-intent) minimums. Some
+# spaces are marked `applicability: not_applicable` there — a pooja room, a
+# water tank, a septic tank — because the code genuinely prescribes nothing for
+# them. That is an ANSWER, not a gap.
+#
+# But the solver still has to give such a space a size. "The code says nothing"
+# is not "zero square feet". Without a floor, CP-SAT will happily collapse a
+# pooja room to a 6-inch sliver because that minimises the area objective.
+#
+# So this file supplies a *functional* floor: the smallest dimension at which
+# the space still does its job. It is deliberately a SEPARATE FILE from
+# room_minimums.yaml so that the two can never be confused at the point of use:
+#
+#   room_minimums.yaml       -> "the code requires at least this"
+#   functional_minimums.yaml -> "nobody requires anything; this is the smallest
+#                               size at which the room is usable"
+#
+# Values here are NON-STATUTORY and must never be reported as compliance.
+# The code validator does not read this file at all. Only the solver does, and
+# only for entries room_minimums.yaml has explicitly marked not_applicable.
+#
+# Units are feet/square feet here (not metres) because these are planning
+# rules-of-thumb expressed the way Indian residential practice expresses them,
+# not transcriptions of a metric code table.
+version: 1
+schema: standards.functional_minimums/v1
+basis: non_statutory_planning_practice
+authority: "Indian residential planning practice — rule of thumb, not a code"
+
+rooms:
+  - room_type: pooja_room
+    min_area_sqft: 9.0
+    min_width_ft: 2.5
+    rationale: >-
+      A niche pooja space needs clear depth for the idol platform plus kneeling
+      room in front. Below roughly 2'6" clear width the shelf and the person
+      cannot both fit.
+
+  - room_type: overhead_water_tank
+    min_area_sqft: 16.0
+    min_width_ft: 4.0
+    rationale: >-
+      A 1000-litre sintex tank footprint plus service clearance on one side.
+      Sized as an equipment footprint, not a habitable room.
+
+  - room_type: underground_water_tank
+    min_area_sqft: 25.0
+    min_width_ft: 5.0
+    rationale: >-
+      Sump for a small dwelling, sized for access-hatch clearance and a
+      submersible pump. Capacity design is a plumbing-engineering exercise;
+      this is only the plan footprint the layout has to reserve.
+
+  - room_type: septic_tank
+    min_area_sqft: 30.0
+    min_width_ft: 5.0
+    rationale: >-
+      Two-chamber tank plus soak pit clearance for a single dwelling. Actual
+      volume follows the sanitation load; this reserves plan area only.

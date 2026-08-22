@@ -93,8 +93,37 @@ _ROOM_TYPE_ALIAS_MAP: dict[str, str] = {
 _DEFAULT_PARSE_ATTEMPTS = 2
 
 
+def _learned_guidance() -> str:
+    """Directives the parser has been taught, or an empty string.
+
+    Swallows every failure on purpose. Learned guidance is an enhancement to
+    extraction, not a precondition for it: a store that has been hand-edited
+    into invalid JSON must degrade to the fixed prompt, which still works, and
+    must never take requirement parsing down with it.
+    """
+    try:
+        from app.parser.prompt_memory import guidance_block, load_memory
+
+        return guidance_block(load_memory())
+    except Exception:  # noqa: BLE001 - see docstring
+        return ""
+
+
+def _with_guidance(prompt: str) -> str:
+    """Append learned conventions *after* the fixed rules, never before.
+
+    Order is the safety property. The numbered rules -- above all "never invent
+    plot dimensions" -- come first and are referred to by the guidance block as
+    binding, so no accumulated preference can argue the model out of them.
+    """
+    guidance = _learned_guidance()
+    if not guidance:
+        return prompt
+    return prompt + "\n\n" + guidance
+
+
 def _build_prompt(raw_text: str) -> str:
-    return (
+    return _with_guidance(
         "Extract floor-plan requirements from the provided brief. "
         "Return strict JSON only with no markdown, no commentary, and no prose. "
         "Schema:\n"

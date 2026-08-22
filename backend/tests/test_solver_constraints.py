@@ -84,7 +84,7 @@ def test_minimum_size_constraint_marks_too_small_single_room_infeasible(tmp_path
 def test_structural_sanity_rejects_span_that_exceeds_limit() -> None:
     requirement_spec = {
         "plot": {"width_ft": 20.0, "depth_ft": 8.0, "shape": "rectangle"},
-        "rooms": [{"room_type": "hall", "count": 1}],
+        "rooms": [{"room_type": "living_room", "count": 1}],
     }
     resolution_ft = 0.5
 
@@ -94,12 +94,13 @@ def test_structural_sanity_rejects_span_that_exceeds_limit() -> None:
     width = feasible_model.NewIntVar(0, ft_to_units(20.0, resolution_ft), "width_hall")
     height = feasible_model.NewIntVar(0, ft_to_units(8.0, resolution_ft), "height_hall")
     feasible_room_vars = {
-        "hall_0_0": {
-            "room_type": "hall",
+        "living_room_0_0": {
+            "room_type": "living_room",
             "x": x,
             "y": y,
             "width": width,
             "height": height,
+            "_resolution_ft": resolution_ft,
         }
     }
     feasible_model.Add(x == 0)
@@ -116,12 +117,17 @@ def test_structural_sanity_rejects_span_that_exceeds_limit() -> None:
     cwidth = constrained_model.NewIntVar(0, ft_to_units(20.0, resolution_ft), "width_hall")
     cheight = constrained_model.NewIntVar(0, ft_to_units(8.0, resolution_ft), "height_hall")
     constrained_room_vars = {
-        "hall_0_0": {
-            "room_type": "hall",
+        "living_room_0_0": {
+            "room_type": "living_room",
             "x": cx,
             "y": cy,
             "width": cwidth,
             "height": cheight,
+            # Hand-built room_vars have to carry the grid resolution, the way
+            # build_base_model stamps it on. Without it every helper that reads
+            # the grid has to be given the requirement_spec instead, and
+            # add_structural_sanity_constraints has no spec to be given.
+            "_resolution_ft": resolution_ft,
         }
     }
     constrained_model.Add(cx == 0)

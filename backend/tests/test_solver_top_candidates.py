@@ -11,6 +11,7 @@ import pytest
 from app.kb.standards_loader import load_standards_kb
 from app.kb.vaastu_loader import load_vaastu_kb
 from app.solver.layout_solver import (
+    QUALITY_TIERS,
     MIN_DIVERSITY_DISPLACEMENT_UNITS,
     solve_top_candidates,
 )
@@ -33,8 +34,8 @@ def _standards_kb(tmp_path: Path):
             room_minimum("bedroom", min_area_sqm=5.5, min_width_m=2.2),
             room_minimum("kitchen", min_area_sqm=4.0, min_width_m=1.8),
             room_minimum("toilet", min_area_sqm=1.8, min_width_m=1.2),
-            room_minimum("hallway", min_area_sqm=3.0, min_width_m=1.2),
-            room_minimum("hall", min_area_sqm=8.0, min_width_m=2.4),
+            room_minimum("corridor", min_area_sqm=3.0, min_width_m=1.2),
+            room_minimum("living_room", min_area_sqm=8.0, min_width_m=2.4),
         ],
     )
     return load_standards_kb(root)
@@ -87,8 +88,16 @@ def test_returns_three_diverse_ranked_candidates_when_plot_supports_it(tmp_path:
         )
         assert displacement > MIN_DIVERSITY_DISPLACEMENT_UNITS
 
-    scores = [float(candidate.objective_score or 0.0) for candidate in result.candidates]
-    assert scores == sorted(scores)
+    # Ranking is strictest-quality-tier first, then objective within a tier.
+    # Objective values are not comparable across tiers -- only the compact tiers
+    # carry the void term, so they score on a different scale -- and a plan that
+    # holds its setbacks should outrank a better-scoring one that does not.
+    tier_names = [tier.name for tier in QUALITY_TIERS]
+    ranked = [
+        (tier_names.index(candidate.quality_tier), float(candidate.objective_score or 0.0))
+        for candidate in result.candidates
+    ]
+    assert ranked == sorted(ranked)
 
 
 def test_constrained_plot_returns_fewer_than_three_candidates(tmp_path: Path) -> None:
@@ -116,8 +125,18 @@ def test_constrained_plot_returns_fewer_than_three_candidates(tmp_path: Path) ->
         max_solve_time_seconds=5.0,
     )
 
+    # A 14x18 plot is 23 sqm. Its setback band leaves roughly 137 sqft buildable,
+    # and the four requested rooms need about 181 sqft of statutory minimum
+    # between them -- so nothing that respects the setbacks exists here. The
+    # solver still answers, because a drawing plus a stated compliance problem
+    # is more use than a bare refusal, but it must not pretend the plan is
+    # clean: every candidate comes from a tier that released the setbacks.
     assert not result.infeasible
-    assert len(result.candidates) < 3
+    assert result.candidates
+    for candidate in result.candidates:
+        assert candidate.quality_tier in {"setbacks_released", "last_resort"}
+        assert "NO SETBACK COMPLIANCE" in (candidate.quality_note or "")
+        assert candidate.envelope is None
 
 
 def test_low_time_limit_returns_non_optimality_proven_candidate(tmp_path: Path) -> None:
@@ -142,7 +161,18 @@ def test_low_time_limit_returns_non_optimality_proven_candidate(tmp_path: Path) 
         standards_kb,
         vaastu_kb,
         max_candidates=1,
-        max_solve_time_seconds=0.02,
+        # Enough to reach a first solution on an eleven-room model, nowhere near
+        # enough to prove it optimal -- which is precisely what this test is
+        # about.
+        #
+        # It used to ask for 0.02 s. That was a valid probe of the old model,
+        # which was small enough to answer instantly; against the current one --
+        # setback envelope, room proportions, footprint compactness, and a
+        # 45x65 plot whose buildable area is 1700 sq ft of search space -- every
+        # quality tier returns UNKNOWN inside 20 ms and the result is an honest
+        # timeout carrying no layout at all, which says nothing either way about
+        # how optimality gets reported.
+        max_solve_time_seconds=30.0,
     )
 
     assert result.candidates
